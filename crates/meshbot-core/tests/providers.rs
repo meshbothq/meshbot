@@ -278,3 +278,47 @@ fn opencode_registers_in_either_config_format_and_wakes_read_only() {
     let w = p.wake(&WakeRequest { prompt: "hi", workspace: "/tmp", allow_edits: true, ticket: "T-1" , session: "", model: None}).unwrap();
     assert_eq!(w.args[2], "build");
 }
+
+#[test]
+fn claude_models_include_local_caches_and_effort_levels() {
+    let d = tmp("claude-models");
+    let claude_json = d.join("claude.json");
+    let claude_settings = d.join("settings.json");
+    std::fs::write(
+        &claude_json,
+        json!({
+            "additionalModelOptionsCache": [
+                { "value": "claude-fable-5-2[1m]", "label": "Fable" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        &claude_settings,
+        json!({
+            "model": "opus",
+            "modelSettings": {
+                "claude-opus-5-5": { "effortLevel": "high" }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    unsafe {
+        std::env::set_var("MESHBOT_CLAUDE_JSON", &claude_json);
+        std::env::set_var("MESHBOT_CLAUDE_SETTINGS", &claude_settings);
+    }
+    let res = providers::list_models("claude");
+    unsafe {
+        std::env::remove_var("MESHBOT_CLAUDE_JSON");
+        std::env::remove_var("MESHBOT_CLAUDE_SETTINGS");
+    }
+    assert_eq!(res["defaultModel"], "opus");
+    let models = res["models"].as_array().unwrap();
+    let fable = models.iter().find(|m| m["id"] == "claude-fable-5-2[1m]").expect("cached Fable model");
+    let levels = fable["reasoningLevels"].as_array().unwrap();
+    assert!(levels.iter().any(|l| l["id"] == "high"));
+    assert!(levels.iter().any(|l| l["id"] == "max"));
+    assert!(models.iter().any(|m| m["id"] == "claude-opus-5-5"));
+}

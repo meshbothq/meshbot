@@ -7,6 +7,7 @@ import {
   FileText,
   Play,
   Plus,
+  RefreshCw,
   Shield,
   Sparkles,
   Trash2,
@@ -154,6 +155,7 @@ export default function BotEditorModal({
   );
   const fetchedProvsRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [reloadingModels, setReloadingModels] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -189,6 +191,26 @@ export default function BotEditorModal({
         });
     }
   }, [primaryProvider, auxProvider, fallbacks]);
+
+  const reloadModels = async () => {
+    const provs = new Set<string>([primaryProvider]);
+    if (auxProvider) provs.add(auxProvider);
+    for (const fb of fallbacks) {
+      if (fb.providerId) provs.add(fb.providerId);
+    }
+    setReloadingModels(true);
+    try {
+      await Promise.all(
+        Array.from(provs).map(async (pid) => {
+          fetchedProvsRef.current.add(pid);
+          const m = await api.agentModels(pid);
+          setModelsByProv((prev) => ({ ...prev, [pid]: m }));
+        }),
+      );
+    } finally {
+      setReloadingModels(false);
+    }
+  };
 
   const splitLines = (s: string) =>
     s
@@ -391,7 +413,7 @@ export default function BotEditorModal({
               {fallbacks.length > 0 ? ` · ${fallbacks.length} fallback(s)` : ""}
             </div>
           </div>
-          <div className="flex rounded-md border border-white/10 bg-black/40 p-0.5 text-[11px]">
+          <div className="flex flex-wrap rounded-md border border-white/10 bg-black/40 p-0.5 text-[11px]">
             {(
               [
                 ["identity", "Identity & Models"],
@@ -498,10 +520,23 @@ export default function BotEditorModal({
 
             {/* Primary Provider + Model + Thinking */}
             <div className="rounded-lg border border-white/10 bg-black/25 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                <Bot size={12} /> Primary Provider & Model
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                <span className="flex items-center gap-1.5">
+                  <Bot size={12} /> Primary Provider &amp; Model
+                </span>
+                <button
+                  type="button"
+                  data-testid="bot-reload-models-btn"
+                  disabled={reloadingModels}
+                  onClick={reloadModels}
+                  className="inline-flex items-center gap-1 rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[10px] font-normal normal-case text-zinc-300 hover:bg-white/10 disabled:opacity-50"
+                  title="Reload models and thinking levels for the selected providers"
+                >
+                  <RefreshCw size={10} className={reloadingModels ? "animate-spin" : ""} />
+                  {reloadingModels ? "Reloading…" : "Reload models"}
+                </button>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <select
                   data-testid="bot-primary-provider"
                   value={primaryProvider}
@@ -510,7 +545,7 @@ export default function BotEditorModal({
                     setPrimaryModel("");
                     setPrimaryEffort("");
                   }}
-                  className="rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
+                  className="min-w-0 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
                 >
                   {providerList.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -523,7 +558,7 @@ export default function BotEditorModal({
                     data-testid="bot-primary-model"
                     value={primaryModel}
                     onChange={(e) => setPrimaryModel(e.target.value)}
-                    className="rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
+                    className="min-w-0 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
                   >
                     <option value="">Provider default model</option>
                     {primaryModels.map((m) => (
@@ -538,7 +573,7 @@ export default function BotEditorModal({
                     value={primaryModel}
                     onChange={(e) => setPrimaryModel(e.target.value)}
                     placeholder="Model ID (optional)"
-                    className="select-text rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
+                    className="min-w-0 w-full select-text rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
                   />
                 )}
                 {efforts.length > 0 ? (
@@ -546,7 +581,7 @@ export default function BotEditorModal({
                     data-testid="bot-primary-effort"
                     value={primaryEffort}
                     onChange={(e) => setPrimaryEffort(e.target.value)}
-                    className="rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
+                    className="min-w-0 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
                   >
                     <option value="">Default thinking</option>
                     {efforts.map((ef) => (
@@ -561,7 +596,7 @@ export default function BotEditorModal({
                     value={primaryEffort}
                     onChange={(e) => setPrimaryEffort(e.target.value)}
                     placeholder="Thinking level (e.g. high)"
-                    className="select-text rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
+                    className="min-w-0 w-full select-text rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-100 outline-none"
                   />
                 )}
               </div>
@@ -569,7 +604,7 @@ export default function BotEditorModal({
 
             {/* Ordered Fallback Chain */}
             <div className="rounded-lg border border-white/10 bg-black/25 p-3">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
                   Fallback Chain (Auto-failover on offline / auth / quota / 429)
                 </span>

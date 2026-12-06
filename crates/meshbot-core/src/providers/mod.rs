@@ -1191,6 +1191,104 @@ fn read_hermes_models() -> (Vec<Value>, Option<String>, &'static str, Option<Str
     (models, default_model, source, None)
 }
 
+fn read_claude_models() -> (Vec<Value>, Option<String>, &'static str, Option<String>) {
+    let mut models: Vec<Value> = vec![];
+    let mut default_model: Option<String> = None;
+    let mut source = "preset";
+
+    let effort_levels = |id: &str, def: &str| -> Vec<Value> {
+        ["low", "medium", "high", "xhigh", "max"]
+            .iter()
+            .map(|eff| {
+                json!({
+                    "id": eff,
+                    "label": title_case_effort(eff),
+                    "modelId": format!("{id}@{eff}"),
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let push_claude = |list: &mut Vec<Value>, id: &str, lbl: &str, def_eff: &str| {
+        let id = id.trim();
+        if id.is_empty() || list.iter().any(|x| x["id"] == id) {
+            return;
+        }
+        let lbl = if lbl.trim().is_empty() { id } else { lbl.trim() };
+        list.push(json!({
+            "id": id,
+            "label": lbl,
+            "defaultReasoningLevel": def_eff,
+            "reasoningLevels": effort_levels(id, def_eff),
+        }));
+    };
+
+    // 1. Read ~/.claude.json (`additionalModelOptionsCache`, `modelAccessCache`)
+    let claude_json = crate::config::env("CLAUDE_JSON")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude.json"));
+    if let Ok(raw) = std::fs::read_to_string(&claude_json) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            if let Some(arr) = v["additionalModelOptionsCache"].as_array() {
+                for item in arr {
+                    if let Some(val) = item["value"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        let lbl = item["label"].as_str().unwrap_or(val);
+                        push_claude(&mut models, val, lbl, "high");
+                        source = "cache";
+                    }
+                }
+            }
+            if let Some(arr) = v["modelAccessCache"].as_array() {
+                for item in arr {
+                    if let Some(val) = item.as_str().or_else(|| item["id"].as_str()) {
+                        push_claude(&mut models, val, val, "high");
+                        source = "cache";
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Read ~/.claude/settings.json (`model` + `modelSettings`)
+    let claude_settings = crate::config::env("CLAUDE_SETTINGS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude/settings.json"));
+    if let Ok(raw) = std::fs::read_to_string(&claude_settings) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            if let Some(m) = v["model"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                default_model = Some(m.to_string());
+                if source == "preset" {
+                    source = "cache";
+                }
+            }
+            if let Some(ms) = v["modelSettings"].as_object() {
+                for (id, cfg) in ms {
+                    let def_eff = cfg["effortLevel"].as_str().unwrap_or("high");
+                    push_claude(&mut models, id, id, def_eff);
+                    if source == "preset" {
+                        source = "cache";
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Curated aliases & current Claude models
+    for (id, lbl) in [
+        ("opus", "Claude Opus (alias)"),
+        ("sonnet", "Claude Sonnet (alias)"),
+        ("haiku", "Claude Haiku (alias)"),
+        ("claude-opus-5-5", "Claude Opus 5.5"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+        ("claude-haiku-5-5", "Claude Haiku 5.5"),
+        ("claude-opus-4-8", "Claude Opus 4.8"),
+        ("claude-sonnet-4-6", "Claude Sonnet 4.6"),
+    ] {
+        push_claude(&mut models, id, lbl, "high");
+    }
+
+    (models, default_model, source, None)
+}
+
 /// Dynamic list of selectable models for `agent` (live CLI / local cache / curated presets).
 pub fn list_models(agent: &str) -> Value {
     let base = agent.split(':').next().unwrap_or(agent);
@@ -1273,17 +1371,8 @@ pub fn list_models(agent: &str) -> Value {
             json!({"agent": agent, "supportsModel": true, "models": models, "defaultModel": "kimi-for-coding", "source": "preset", "note": null})
         }
         "claude" => {
-            let mut models = vec![];
-            for (id, lbl) in [
-                ("sonnet", "Claude Sonnet (alias)"),
-                ("opus", "Claude Opus (alias)"),
-                ("haiku", "Claude Haiku (alias)"),
-                ("claude-sonnet-4-5", "Claude Sonnet 4.5"),
-                ("claude-opus-4-1", "Claude Opus 4.1"),
-            ] {
-                push_model(&mut models, id, lbl);
-            }
-            json!({"agent": agent, "supportsModel": true, "models": models, "defaultModel": null, "source": "preset", "note": null})
+            let (models, default_model, source, note) = read_claude_models();
+            json!({"agent": agent, "supportsModel": true, "models": models, "defaultModel": default_model, "source": source, "note": note})
         }
         _ => json!({
             "agent": agent,
