@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS am_bot(
   denied_commands_json TEXT NOT NULL DEFAULT '[]',
   dos_json TEXT NOT NULL DEFAULT '[]',
   donts_json TEXT NOT NULL DEFAULT '[]',
+  skills_json TEXT NOT NULL DEFAULT '{}',
   memory_char_limit INTEGER NOT NULL DEFAULT 2200,
   is_default INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,
@@ -773,9 +774,9 @@ impl Vault {
                 "INSERT OR IGNORE INTO am_bot(
                    id, name, avatar, color, role, harness, primary_provider, primary_model, primary_effort,
                    fallbacks_json, auxiliary_provider, auxiliary_model, can_edit,
-                   allowed_paths_json, denied_commands_json, dos_json, donts_json,
+                   allowed_paths_json, denied_commands_json, dos_json, donts_json, skills_json,
                    memory_char_limit, is_default, enabled, created_at, updated_at
-                 ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '[]', NULL, NULL, ?10, '[]', '[]', '[]', '[]', ?11, 1, 1, ?12, ?12)",
+                 ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '[]', NULL, NULL, ?10, '[]', '[]', '[]', '[]', '{}', ?11, 1, 1, ?12, ?12)",
                 params![
                     id,
                     name,
@@ -801,6 +802,7 @@ impl Vault {
         let denied_raw: String = r.get(14)?;
         let dos_raw: String = r.get(15)?;
         let donts_raw: String = r.get(16)?;
+        let skills_raw: String = r.get(22)?;
         Ok(crate::bots::BotConfig {
             id: r.get(0)?,
             name: r.get(1)?,
@@ -819,6 +821,7 @@ impl Vault {
             denied_commands: serde_json::from_str(&denied_raw).unwrap_or_default(),
             dos: serde_json::from_str(&dos_raw).unwrap_or_default(),
             donts: serde_json::from_str(&donts_raw).unwrap_or_default(),
+            skills: serde_json::from_str(&skills_raw).unwrap_or_default(),
             memory_char_limit: r.get::<_, i64>(17)?.max(200) as usize,
             is_default: r.get::<_, i64>(18)? != 0,
             enabled: r.get::<_, i64>(19)? != 0,
@@ -833,7 +836,7 @@ impl Vault {
             "SELECT id, name, avatar, color, role, harness, primary_provider, primary_model, primary_effort,
                     fallbacks_json, auxiliary_provider, auxiliary_model, can_edit,
                     allowed_paths_json, denied_commands_json, dos_json, donts_json,
-                    memory_char_limit, is_default, enabled, created_at, updated_at
+                    memory_char_limit, is_default, enabled, created_at, updated_at, skills_json
              FROM am_bot
              ORDER BY is_default DESC, created_at ASC, name ASC",
         )?;
@@ -847,7 +850,7 @@ impl Vault {
             "SELECT id, name, avatar, color, role, harness, primary_provider, primary_model, primary_effort,
                     fallbacks_json, auxiliary_provider, auxiliary_model, can_edit,
                     allowed_paths_json, denied_commands_json, dos_json, donts_json,
-                    memory_char_limit, is_default, enabled, created_at, updated_at
+                    memory_char_limit, is_default, enabled, created_at, updated_at, skills_json
              FROM am_bot WHERE id = ?1",
             params![id],
             Self::bot_from_row,
@@ -867,7 +870,7 @@ impl Vault {
                 "SELECT id, name, avatar, color, role, harness, primary_provider, primary_model, primary_effort,
                         fallbacks_json, auxiliary_provider, auxiliary_model, can_edit,
                         allowed_paths_json, denied_commands_json, dos_json, donts_json,
-                        memory_char_limit, is_default, enabled, created_at, updated_at
+                        memory_char_limit, is_default, enabled, created_at, updated_at, skills_json
                  FROM am_bot WHERE lower(name) = lower(?1) LIMIT 1",
                 params![id_or_name.trim()],
                 Self::bot_from_row,
@@ -933,6 +936,9 @@ impl Vault {
         let denied_commands: Vec<String> = serde_json::from_value(payload["deniedCommands"].clone()).unwrap_or_default();
         let dos: Vec<String> = serde_json::from_value(payload["dos"].clone()).unwrap_or_default();
         let donts: Vec<String> = serde_json::from_value(payload["donts"].clone()).unwrap_or_default();
+        let skills = sanitize_bot_skills(
+            serde_json::from_value(payload["skills"].clone()).unwrap_or_default(),
+        );
         let memory_char_limit = payload["memoryCharLimit"]
             .as_u64()
             .map(|n| n.clamp(200, 20000) as i64)
@@ -943,9 +949,9 @@ impl Vault {
             "INSERT INTO am_bot(
                id, name, avatar, color, role, harness, primary_provider, primary_model, primary_effort,
                fallbacks_json, auxiliary_provider, auxiliary_model, can_edit,
-               allowed_paths_json, denied_commands_json, dos_json, donts_json,
+               allowed_paths_json, denied_commands_json, dos_json, donts_json, skills_json,
                memory_char_limit, is_default, enabled, created_at, updated_at
-             ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,0,1,?19,?19)",
+             ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,0,1,?20,?20)",
             params![
                 id,
                 name,
@@ -964,6 +970,7 @@ impl Vault {
                 serde_json::to_string(&denied_commands)?,
                 serde_json::to_string(&dos)?,
                 serde_json::to_string(&donts)?,
+                serde_json::to_string(&skills)?,
                 memory_char_limit,
                 ts,
             ],
@@ -1041,6 +1048,13 @@ impl Vault {
         } else {
             cur.donts.clone()
         };
+        let skills: std::collections::HashMap<String, String> = if patch.get("skills").is_some() {
+            sanitize_bot_skills(
+                serde_json::from_value(patch["skills"].clone()).unwrap_or(cur.skills.clone()),
+            )
+        } else {
+            cur.skills.clone()
+        };
         let memory_char_limit = patch["memoryCharLimit"]
             .as_u64()
             .map(|n| n.clamp(200, 20000) as usize)
@@ -1054,7 +1068,7 @@ impl Vault {
                primary_provider = ?7, primary_model = ?8, primary_effort = ?9,
                fallbacks_json = ?10, auxiliary_provider = ?11, auxiliary_model = ?12,
                can_edit = ?13, allowed_paths_json = ?14, denied_commands_json = ?15,
-               dos_json = ?16, donts_json = ?17, memory_char_limit = ?18, enabled = ?19, updated_at = ?20
+               dos_json = ?16, donts_json = ?17, skills_json = ?18, memory_char_limit = ?19, enabled = ?20, updated_at = ?21
              WHERE id = ?1",
             params![
                 id,
@@ -1074,6 +1088,7 @@ impl Vault {
                 serde_json::to_string(&denied_commands)?,
                 serde_json::to_string(&dos)?,
                 serde_json::to_string(&donts)?,
+                serde_json::to_string(&skills)?,
                 memory_char_limit as i64,
                 i64::from(enabled),
                 ts,
@@ -1144,6 +1159,7 @@ impl Vault {
             "deniedCommands": src.denied_commands,
             "dos": src.dos,
             "donts": src.donts,
+            "skills": src.skills,
             "memoryCharLimit": src.memory_char_limit,
             "soulMd": src_files.soul_md,
             "memoryMd": src_files.memory_md,
@@ -4892,6 +4908,13 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !pcols.is_empty() && !pcols.iter().any(|c| c == "questions_json") {
         conn.execute("ALTER TABLE am_plan ADD COLUMN questions_json TEXT NOT NULL DEFAULT '[]'", [])?;
     }
+    let bcols: Vec<String> = conn
+        .prepare("PRAGMA table_info(am_bot)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    if !bcols.is_empty() && !bcols.iter().any(|c| c == "skills_json") {
+        conn.execute("ALTER TABLE am_bot ADD COLUMN skills_json TEXT NOT NULL DEFAULT '{}'", [])?;
+    }
     backfill_bot_since(conn)?;
     mark_legacy_tokens(conn)?;
     // Tickets from before the flag: anything a cloud bot asked is read-only (so a late answer to one
@@ -5014,4 +5037,20 @@ fn slugify_name(name: &str) -> String {
     let s: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
     if s.is_empty() { "room".into() } else { s.chars().take(40).collect() }
+}
+
+fn sanitize_bot_skills(
+    raw: std::collections::HashMap<String, String>,
+) -> std::collections::HashMap<String, String> {
+    raw.into_iter()
+        .filter_map(|(k, v)| {
+            let slug = crate::skills::safe_slug(&k);
+            let mode = v.trim().to_lowercase();
+            if slug.is_empty() || !matches!(mode.as_str(), "always" | "auto" | "off") {
+                None
+            } else {
+                Some((slug, mode))
+            }
+        })
+        .collect()
 }

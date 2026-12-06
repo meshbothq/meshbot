@@ -202,11 +202,12 @@ impl HermesHarness {
             );
         }
 
-        // Register AgentMux MCP under this Bot's exact ID so calls carry the Bot's identity
+        // Register MeshBot MCP under this Bot's exact ID so calls carry the Bot's identity
         let mut mcp_servers = doc
             .get(&serde_yaml_ng::Value::String("mcp_servers".into()))
             .and_then(|v| v.as_mapping().cloned())
             .unwrap_or_default();
+        mcp_servers.remove(&serde_yaml_ng::Value::String("agentmux".into()));
         let mut am_entry = serde_yaml_ng::Mapping::new();
         am_entry.insert(
             serde_yaml_ng::Value::String("command".into()),
@@ -221,7 +222,7 @@ impl HermesHarness {
             ]),
         );
         mcp_servers.insert(
-            serde_yaml_ng::Value::String("agentmux".into()),
+            serde_yaml_ng::Value::String("meshbot".into()),
             serde_yaml_ng::Value::Mapping(am_entry),
         );
         doc.insert(
@@ -229,6 +230,13 @@ impl HermesHarness {
             serde_yaml_ng::Value::Mapping(mcp_servers),
         );
 
+        let _ = crate::skills::sync_hermes_skills(
+            bot,
+            &home,
+            None,
+            &crate::skills::skills_dir(),
+            true,
+        );
         let _ = vault; // available for future key hydration
         let yaml_out = serde_yaml_ng::to_string(&serde_yaml_ng::Value::Mapping(doc))?;
         crate::vault::atomic_write(&cfg_path, &yaml_out)?;

@@ -3,11 +3,9 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Circle,
   ClipboardCopy,
   FileDiff,
   FileText,
-  ListChecks,
   Pencil,
   Play,
   Plus,
@@ -29,6 +27,7 @@ import { AgentPicker, ModelPicker } from "./ComposerPickers";
 import { ask, promptText } from "./Dialogs";
 import Markdown from "./Markdown";
 import PlanQuestionsCard from "./PlanQuestionsCard";
+import PlanTodoList from "./PlanTodoList";
 import { Badge, btn, btnPrimary } from "./ui";
 
 const STATUS_TONE: Record<string, "zinc" | "amber" | "green" | "red"> = {
@@ -846,57 +845,10 @@ export default function PlansView({
                   : ""
               }
             >
-              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                <ListChecks size={12} className="text-sky-400" />
-                Todos ({doneCount}/{totalTodos})
-              </div>
-              <div className="divide-y divide-white/5 rounded-md border border-white/10 bg-black/25">
-                {(selected.todos ?? []).map((td) => {
-                  const done = td.status === "completed";
-                  const active = td.status === "in_progress";
-                  return (
-                    <button
-                      key={td.id}
-                      type="button"
-                      data-testid={`plan-todo-${td.id}`}
-                      onClick={() => toggleTodo(td)}
-                      className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition hover:bg-white/[0.04]"
-                    >
-                      {done ? (
-                        <CheckCircle2
-                          size={13}
-                          className="shrink-0 text-emerald-400"
-                        />
-                      ) : active ? (
-                        <Circle
-                          size={13}
-                          className="shrink-0 text-amber-400"
-                        />
-                      ) : (
-                        <Circle size={13} className="shrink-0 text-zinc-500" />
-                      )}
-                      <span
-                        className={`flex-1 ${
-                          done
-                            ? "text-zinc-500 line-through"
-                            : "text-zinc-200"
-                        }`}
-                      >
-                        {td.content}
-                      </span>
-                      {td.status !== "pending" && (
-                        <Badge
-                          tone={
-                            done ? "green" : active ? "amber" : "red"
-                          }
-                        >
-                          {td.status}
-                        </Badge>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <PlanTodoList
+                todos={selected.todos ?? []}
+                onToggleTodo={toggleTodo}
+              />
               <div className="mt-2 flex items-center gap-1.5">
                 <input
                   value={newTodoText}

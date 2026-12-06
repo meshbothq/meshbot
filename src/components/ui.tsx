@@ -299,6 +299,7 @@ export function Modal({
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
           <h2 className="font-display text-sm font-semibold">{title}</h2>
           <button
+            data-testid="modal-close-btn"
             onClick={onClose}
             className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
           >

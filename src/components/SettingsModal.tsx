@@ -8,6 +8,7 @@ import {
   Globe,
   RefreshCw,
   Server,
+  Sparkles,
   Workflow,
 } from "lucide-react";
 import { api, type Overview, type SystemStatus } from "../lib/api";
@@ -18,12 +19,14 @@ import { UpdateSettings } from "./UpdateControls";
 import AgentsModelsPanel from "./settings/AgentsModelsPanel";
 import HarnessPanel from "./settings/HarnessPanel";
 import MemoryPanel from "./settings/MemoryPanel";
+import SkillsPanel from "./settings/SkillsPanel";
 import WorktreesSafetyPanel from "./settings/WorktreesSafetyPanel";
 import AuditPanel from "./settings/AuditPanel";
 
 export type Section =
   | "daemon"
   | "agents"
+  | "skills"
   | "harness"
   | "memory"
   | "worktrees"
@@ -104,6 +107,7 @@ export default function SettingsModal({
       icon: Bot,
       badge: ov.providers.length,
     },
+    { id: "skills", label: "Skills", icon: Sparkles },
     { id: "harness", label: "Resume & Sessions", icon: Workflow },
     { id: "memory", label: "Memory & Enhancers", icon: Brain },
     { id: "worktrees", label: "Worktrees & Safety", icon: GitBranch },
@@ -127,6 +131,7 @@ export default function SettingsModal({
             return (
               <button
                 key={item.id}
+                data-testid={`settings-nav-${item.id}`}
                 onClick={() => setSec(item.id)}
                 className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                   active
@@ -281,6 +286,7 @@ export default function SettingsModal({
               onSaved={loadSettingsAndSys}
             />
           )}
+          {sec === "skills" && <SkillsPanel ov={ov} />}
           {sec === "harness" && (
             <HarnessPanel settings={settings} onSaved={loadSettingsAndSys} />
           )}

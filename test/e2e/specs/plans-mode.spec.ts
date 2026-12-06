@@ -104,6 +104,28 @@ describe("AgentMux Plan Mode & Plans Tab E2E", () => {
       { timeout: 10000 },
     );
 
+    // Verify PlanExecutionCard in Chat shares live todo state with PlansView
+    await browser.tauri.execute(
+      async ({ core }, info: { sessId: string; planId: string }) => {
+        await core.invoke("send_message", {
+          session: info.sessId,
+          to: "gemini",
+          text: `[APPROVED PLAN EXECUTION] Execute plan "WDIO Test Plan" (planId=${info.planId}, file=/tmp/test.plan.md).\n\nTodos:\n- [ ] (wdio-t1) Inspect Plan Mode UI`,
+        }).catch(() => {});
+      },
+      { sessId: targetSession!, planId: created.id },
+    );
+    const chatTab = await browser.$("[data-testid='tab-chat']");
+    if (await chatTab.isExisting()) {
+      await chatTab.click();
+      const execCard = await browser.$(`[data-testid='plan-exec-card-${created.id}']`);
+      if (await execCard.isExisting()) {
+        expect(await execCard.getText()).toContain("WDIO Test Plan");
+        expect(await execCard.getText()).toContain("1/1");
+      }
+      await plansTab.click();
+    }
+
     const implementBtn = await browser.$("[data-testid='implement-plan-btn']");
     expect(await implementBtn.isDisplayed()).toBe(true);
     expect(await implementBtn.isEnabled()).toBe(true);

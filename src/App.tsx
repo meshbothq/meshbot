@@ -84,6 +84,9 @@ import type { SubmitUiActionFn } from "./components/OpenUIBlock";
 import SettingsModal from "./components/SettingsModal";
 import ChangesView from "./components/ChangesView";
 import PlansView from "./components/PlansView";
+import PlanExecutionCard, {
+  parsePlanDispatchMessage,
+} from "./components/PlanExecutionCard";
 import PlanQuestionsCard from "./components/PlanQuestionsCard";
 import { AgentPicker, ModelPicker } from "./components/ComposerPickers";
 import { DialogHost, ask, promptText } from "./components/Dialogs";
@@ -95,6 +98,7 @@ type Reply = { status: string; text: string };
 function MessageRow({
   m,
   sessionId,
+  plans,
   linkedPlan,
   onPlanUpdated,
   onOpenPlans,
@@ -103,6 +107,7 @@ function MessageRow({
 }: {
   m: Message;
   sessionId?: string | null;
+  plans?: ThreadPlan[];
   linkedPlan?: ThreadPlan;
   onPlanUpdated?: () => void;
   onOpenPlans?: () => void;
@@ -115,6 +120,10 @@ function MessageRow({
     system && /could not answer|has not answered|wake failed/.test(m.text);
   const name =
     m.sender === "user" ? "You" : system ? m.sender : agentMeta(m.sender).name;
+  const planDispatch = !system ? parsePlanDispatchMessage(m.text) : null;
+  const liveDispatchPlan = planDispatch
+    ? plans?.find((p) => p.id === planDispatch.planId)
+    : undefined;
   return (
     <div className="flex gap-3 px-6 py-3">
       <Avatar id={m.sender} />
@@ -160,6 +169,14 @@ function MessageRow({
           >
             {m.text}
           </div>
+        ) : planDispatch ? (
+          <PlanExecutionCard
+            dispatch={planDispatch}
+            livePlan={liveDispatchPlan}
+            rawText={m.text}
+            onPlanUpdated={onPlanUpdated}
+            onOpenPlan={() => onOpenPlans?.()}
+          />
         ) : (
           <Markdown
             text={m.text}
@@ -1266,6 +1283,7 @@ export default function App() {
 
         <UpdateRow />
         <button
+          data-testid="settings-btn"
           onClick={() => setShowSettings("daemon")}
           className="flex items-center gap-2.5 border-t border-white/10 px-4 py-3 text-xs text-zinc-400 hover:bg-white/5 hover:text-white"
         >
@@ -1429,6 +1447,7 @@ export default function App() {
               <div className="ml-2 flex shrink-0 items-center gap-1.5">
                 <div className="flex rounded-md border border-white/10 bg-black/30 p-0.5 text-[11px]">
                   <button
+                    data-testid="tab-chat"
                     onClick={() => setCenterTab("chat")}
                     className={`flex items-center gap-1 rounded px-2 py-0.5 ${centerTab === "chat" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"}`}
                   >
@@ -1654,6 +1673,7 @@ export default function App() {
                   key={m.id}
                   m={m}
                   sessionId={sessionId}
+                  plans={plans}
                   linkedPlan={plans.find(
                     (p) =>
                       Boolean(m.ticketId) &&

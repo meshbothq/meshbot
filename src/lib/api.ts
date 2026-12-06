@@ -390,6 +390,24 @@ export interface BotModelSlot {
   model?: string | null;
   reasoningEffort?: string | null;
 }
+export type SkillPolicy = "always" | "auto" | "off";
+export interface SkillInfo {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  source: "meshbot" | "workspace" | "global_claude" | "global_cursor" | "global_agents" | string;
+  repoHint: string | null;
+  path: string;
+  editable: boolean;
+  triggers: string[];
+  chars: number;
+}
+export interface SkillDetail {
+  info: SkillInfo;
+  body: string;
+  raw: string;
+}
 export interface BotConfig {
   id: string;
   name: string;
@@ -408,6 +426,7 @@ export interface BotConfig {
   deniedCommands: string[];
   dos: string[];
   donts: string[];
+  skills?: Record<string, SkillPolicy>;
   memoryCharLimit: number;
   isDefault: boolean;
   enabled: boolean;
@@ -1438,6 +1457,19 @@ export const api = {
       chars: number;
       limit: number;
     }>("compress_bot_memory", { id }),
+  listSkills: (workspace?: string) =>
+    callRpc<SkillInfo[]>("list_skills", { workspace: workspace ?? null }),
+  getSkill: (id: string, workspace?: string) =>
+    callRpc<SkillDetail>("get_skill", { id, workspace: workspace ?? null }),
+  saveSkill: (payload: {
+    slug: string;
+    name: string;
+    description?: string;
+    body: string;
+    triggers?: string[];
+  }) => callRpc<SkillDetail>("save_skill", payload),
+  deleteSkill: (slug: string) =>
+    callRpc<{ ok: boolean }>("delete_skill", { slug }),
   webAuthStatus: async (): Promise<{
     authenticated: boolean;
     webEnabled: boolean;

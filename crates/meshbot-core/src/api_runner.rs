@@ -377,7 +377,9 @@ async fn run_api_ticket_inner(
         .timeout(Duration::from_secs(crate::config::wake_timeout_secs().max(60)))
         .build()?;
     let schemas = all_tool_schemas(allow_edits);
-    let bot_persona = bot.map(crate::bots::prompt_section).filter(|s| !s.is_empty());
+    let bot_persona = bot
+        .map(|b| crate::bots::prompt_section_for_task(b, (!workspace.is_empty()).then_some(workspace), prompt))
+        .filter(|s| !s.is_empty());
     let mut system_prompt = format!(
         "You are @{} running inside AgentMux. Use the provided AgentMux (`mesh_*`) and workspace tools when needed, then return a concise final answer.\n{}",
         ctx.agent,

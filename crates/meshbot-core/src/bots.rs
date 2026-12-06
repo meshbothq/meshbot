@@ -10,6 +10,7 @@ use crate::vault::Vault;
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub const DEFAULT_MEMORY_CHAR_LIMIT: usize = 2200;
@@ -44,6 +45,8 @@ pub struct BotConfig {
     pub denied_commands: Vec<String>,
     pub dos: Vec<String>,
     pub donts: Vec<String>,
+    #[serde(default)]
+    pub skills: HashMap<String, String>,
     pub memory_char_limit: usize,
     pub is_default: bool,
     pub enabled: bool,
@@ -343,8 +346,8 @@ pub fn has_custom_persona(bot: &BotConfig) -> bool {
     false
 }
 
-/// Deterministic prompt section injected into `brief.rs`, `resume.rs`, and `api_runner.rs`.
-pub fn prompt_section(bot: &BotConfig) -> String {
+/// Persona-only section (for custom persona/rules/memory).
+pub fn prompt_section_persona(bot: &BotConfig) -> String {
     if !has_custom_persona(bot) {
         return String::new();
     }
@@ -372,6 +375,30 @@ pub fn prompt_section(bot: &BotConfig) -> String {
         parts.push(format!("### Curated Bot Memory ({}/{} chars)\n{}", files.memory_chars, files.memory_limit, clip_chars(mem, files.memory_limit)));
     }
     parts.join("\n\n")
+}
+
+/// Deterministic prompt section (persona + progressive active skills) injected into
+/// `brief.rs`, `core.rs`, and `api_runner.rs`.
+pub fn prompt_section_for_task(
+    bot: &BotConfig,
+    workspace: Option<&str>,
+    task_text: &str,
+) -> String {
+    let mut sections = Vec::new();
+    let persona = prompt_section_persona(bot);
+    if !persona.is_empty() {
+        sections.push(persona);
+    }
+    let skills = crate::skills::prompt_section_for_skills(bot, workspace, task_text);
+    if !skills.is_empty() {
+        sections.push(skills);
+    }
+    sections.join("\n\n")
+}
+
+/// Backwards-compatible wrapper without workspace/task context.
+pub fn prompt_section(bot: &BotConfig) -> String {
+    prompt_section_for_task(bot, None, "")
 }
 
 /// Enforce `allowed_paths` on a relative or workspace path. Empty list allows any workspace path.

@@ -251,6 +251,45 @@ pub async fn dispatch(
             core.emit("bot", json!({"action": "files_updated", "id": id}));
             serde_json::to_value(files).map_err(err)
         }
+        "list_skills" => {
+            let workspace = opt_str(&args, &["workspace"]);
+            let skills = crate::skills::list_skills(workspace.as_deref());
+            serde_json::to_value(skills).map_err(err)
+        }
+        "get_skill" => {
+            let id = req_str(&args, &["id", "slug"])?;
+            let workspace = opt_str(&args, &["workspace"]);
+            let detail = crate::skills::get_skill(&id, workspace.as_deref()).map_err(err)?;
+            serde_json::to_value(detail).map_err(err)
+        }
+        "save_skill" => {
+            let slug = req_str(&args, &["slug"])?;
+            let name = req_str(&args, &["name"])?;
+            let description = opt_str(&args, &["description"]).unwrap_or_default();
+            let body = req_str(&args, &["body"])?;
+            let triggers: Vec<String> = args
+                .get("triggers")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let detail = crate::skills::save_custom_skill(
+                &slug,
+                &name,
+                &description,
+                &body,
+                &triggers,
+            )
+            .map_err(err)?;
+            core.emit("skill", json!({"action": "saved", "slug": detail.info.slug}));
+            serde_json::to_value(detail).map_err(err)
+        }
+        "delete_skill" => {
+            let slug = req_str(&args, &["slug"])?;
+            let ok = crate::skills::delete_custom_skill(&slug).map_err(err)?;
+            if ok {
+                core.emit("skill", json!({"action": "deleted", "slug": slug}));
+            }
+            Ok(json!({ "ok": ok }))
+        }
         "compress_bot_memory" => {
             let id = req_str(&args, &["id"])?;
             let bot = core

@@ -8,6 +8,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   Sparkles,
   Trash2,
@@ -24,6 +25,9 @@ import {
   type Overview,
   type Routine,
   type RoutineRun,
+  type SkillDetail,
+  type SkillInfo,
+  type SkillPolicy,
 } from "../lib/api";
 import { promptText } from "./Dialogs";
 import { Avatar, Badge, Modal, btn, btnPrimary } from "./ui";
@@ -81,7 +85,17 @@ export default function BotEditorModal({
   const catalog = ov.catalog?.length ? ov.catalog : getCatalog();
   const providerList = ov.providers ?? [];
 
-  const [tab, setTab] = useState<"identity" | "soul" | "memory" | "routines">("identity");
+  const [tab, setTab] = useState<"identity" | "soul" | "memory" | "skills" | "routines">("identity");
+  const [skillsPolicy, setSkillsPolicy] = useState<Record<string, SkillPolicy>>(
+    () => ({ ...(initialBot?.skills ?? {}) }),
+  );
+  const [availableSkills, setAvailableSkills] = useState<SkillInfo[]>([]);
+  const [skillsWorkspace, setSkillsWorkspace] = useState<string>(
+    ov.rooms[0]?.workspacePath ?? "",
+  );
+  const [skillsSearch, setSkillsSearch] = useState("");
+  const [skillsSource, setSkillsSource] = useState<"all" | "meshbot" | "workspace" | "global">("all");
+  const [previewSkill, setPreviewSkill] = useState<SkillDetail | null>(null);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [routineRuns, setRoutineRuns] = useState<RoutineRun[]>([]);
   const [rtnName, setRtnName] = useState("");
@@ -103,8 +117,14 @@ export default function BotEditorModal({
     if (tab === "routines" && initialBot) {
       reloadRoutines();
     }
+    if (tab === "skills") {
+      api
+        .listSkills(skillsWorkspace || undefined)
+        .then(setAvailableSkills)
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, initialBot?.id]);
+  }, [tab, initialBot?.id, skillsWorkspace]);
 
   const [name, setName] = useState(initialBot?.name ?? "");
   const [role, setRole] = useState<BotRole>(initialBot?.role ?? "coder");
@@ -258,6 +278,7 @@ export default function BotEditorModal({
         deniedCommands: splitLines(deniedCommandsText),
         dos: splitLines(dosText),
         donts: splitLines(dontsText),
+        skills: skillsPolicy,
         memoryCharLimit: memoryLimit,
         ...(isNew && soulMd.trim() ? { soulMd } : {}),
         ...(isNew && memoryMd.trim() ? { memoryMd } : {}),
@@ -419,6 +440,7 @@ export default function BotEditorModal({
                 ["identity", "Identity & Models"],
                 ["soul", "Soul & Rules"],
                 ["memory", "Memory"],
+                ["skills", "Skills"],
                 ...(initialBot ? ([["routines", "Routines (24/7)"]] as const) : []),
               ] as const
             ).map(([k, lbl]) => (
@@ -937,6 +959,227 @@ export default function BotEditorModal({
                 {files.dir}/MEMORY.md
               </div>
             )}
+          </div>
+        )}
+
+        {tab === "skills" && (
+          <div data-testid="bot-skills-tab" className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[180px] flex-1">
+                <Search
+                  size={12}
+                  className="pointer-events-none absolute left-2.5 top-2 text-zinc-500"
+                />
+                <input
+                  data-testid="bot-skills-search"
+                  value={skillsSearch}
+                  onChange={(e) => setSkillsSearch(e.target.value)}
+                  placeholder="Filter skills by name, slug, or repo…"
+                  className="w-full select-text rounded-md border border-white/10 bg-black/40 py-1.5 pl-7 pr-2.5 text-xs text-zinc-100 outline-none focus:border-white/25"
+                />
+              </div>
+              <select
+                value={skillsWorkspace}
+                onChange={(e) => setSkillsWorkspace(e.target.value)}
+                className="max-w-[220px] rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-zinc-200 outline-none"
+              >
+                <option value="">Global &amp; Custom only</option>
+                {Array.from(
+                  new Set(
+                    (ov.rooms ?? [])
+                      .map((r) => r.workspacePath?.trim())
+                      .filter(Boolean) as string[],
+                  ),
+                ).map((ws) => (
+                  <option key={ws} value={ws}>
+                    {ws}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    ["all", "All"],
+                    ["meshbot", "Custom"],
+                    ["workspace", "Workspace"],
+                    ["global", "Global"],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSkillsSource(k)}
+                    className={`rounded-full border px-2 py-0.5 text-[10.5px] transition ${
+                      skillsSource === k
+                        ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
+                        : "border-white/10 bg-black/25 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-[10px] text-zinc-500">
+                Always:{" "}
+                {Object.values(skillsPolicy).filter((v) => v === "always").length}{" "}
+                · Off:{" "}
+                {Object.values(skillsPolicy).filter((v) => v === "off").length}
+              </span>
+            </div>
+
+            <div className="max-h-[300px] divide-y divide-white/5 overflow-y-auto rounded-lg border border-white/10 bg-black/25">
+              {availableSkills
+                .filter((s) => {
+                  if (skillsSource === "meshbot" && s.source !== "meshbot")
+                    return false;
+                  if (skillsSource === "workspace" && s.source !== "workspace")
+                    return false;
+                  if (
+                    skillsSource === "global" &&
+                    !s.source.startsWith("global_")
+                  )
+                    return false;
+                  const q = skillsSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    s.slug.toLowerCase().includes(q) ||
+                    s.name.toLowerCase().includes(q) ||
+                    s.description.toLowerCase().includes(q) ||
+                    (s.repoHint ?? "").toLowerCase().includes(q)
+                  );
+                })
+                .map((s) => {
+                  const policy: SkillPolicy = skillsPolicy[s.slug] ?? "auto";
+                  const setMode = (mode: SkillPolicy) => {
+                    setSkillsPolicy((prev) => {
+                      const next = { ...prev };
+                      if (mode === "auto") {
+                        delete next[s.slug];
+                      } else {
+                        next[s.slug] = mode;
+                      }
+                      return next;
+                    });
+                  };
+                  return (
+                    <div
+                      key={s.id}
+                      data-testid={`bot-skill-row-${s.slug}`}
+                      className="flex flex-wrap items-center gap-3 px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-zinc-100">
+                            {s.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-zinc-500">
+                            {s.slug}
+                          </span>
+                          <Badge
+                            tone={
+                              s.source === "meshbot"
+                                ? "green"
+                                : s.source === "workspace"
+                                  ? "amber"
+                                  : "zinc"
+                            }
+                          >
+                            {s.source === "meshbot"
+                              ? "custom"
+                              : s.source.replace("global_", "")}
+                          </Badge>
+                          {s.repoHint && (
+                            <span className="font-mono text-[10px] text-amber-300/75">
+                              {s.repoHint}
+                            </span>
+                          )}
+                        </div>
+                        {s.description && (
+                          <div className="mt-0.5 line-clamp-1 text-[11px] text-zinc-400">
+                            {s.description}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (previewSkill?.info.id === s.id) {
+                            setPreviewSkill(null);
+                            return;
+                          }
+                          try {
+                            const d = await api.getSkill(
+                              s.id,
+                              skillsWorkspace || undefined,
+                            );
+                            setPreviewSkill(d);
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
+                        className="rounded border border-white/10 bg-black/35 px-2 py-0.5 text-[10.5px] text-zinc-300 hover:bg-white/10"
+                      >
+                        {previewSkill?.info.id === s.id ? "Hide" : "Preview"}
+                      </button>
+
+                      <div className="inline-flex rounded-md border border-white/10 bg-black/40 p-0.5 text-[10.5px]">
+                        {(["always", "auto", "off"] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            data-testid={`bot-skill-${s.slug}-${mode}`}
+                            onClick={() => setMode(mode)}
+                            className={`rounded px-2 py-0.5 capitalize transition ${
+                              policy === mode
+                                ? mode === "always"
+                                  ? "bg-emerald-500/25 font-medium text-emerald-200"
+                                  : mode === "off"
+                                    ? "bg-red-500/20 font-medium text-red-200"
+                                    : "bg-sky-500/20 font-medium text-sky-200"
+                                : "text-zinc-500 hover:text-zinc-200"
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              {availableSkills.length === 0 && (
+                <div className="p-4 text-center text-[11px] text-zinc-500">
+                  No skills discovered yet. Add custom skills in Settings → Skills or place SKILL.md inside .cursor/skills/.
+                </div>
+              )}
+            </div>
+
+            {previewSkill && (
+              <div className="rounded-lg border border-white/10 bg-black/40 p-2.5">
+                <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-300">
+                  <span className="font-mono">{previewSkill.info.path}</span>
+                  <button
+                    type="button"
+                    className="text-zinc-500 hover:text-zinc-200"
+                    onClick={() => setPreviewSkill(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-zinc-300">
+                  {previewSkill.body}
+                </pre>
+              </div>
+            )}
+
+            <p className="text-[10.5px] text-zinc-500">
+              <strong>Always</strong> injects the full SKILL.md on every turn ·{" "}
+              <strong>Auto</strong> injects a compact catalog and loads full instructions when the task matches ·{" "}
+              <strong>Off</strong> disables the skill for this Bot.
+            </p>
           </div>
         )}
 

@@ -1443,14 +1443,18 @@ impl Core {
         let thread = self.vault.session_title(t["sessionId"].as_str().unwrap_or("")).ok().flatten().unwrap_or_default();
         let delta = crate::brief::build_delta(&self.vault, t, &r).ok().flatten();
         let mut prompt = crate::resume::prompt_with_delta(t, &thread, !allow, delta.as_deref());
+        let ws = r["workspacePath"].as_str().unwrap_or(".").to_string();
+        let base_cwd = if Path::new(&link.cwd).is_dir() { link.cwd.clone() } else { ws.clone() };
         if let Some(b) = bot {
-            let persona = crate::bots::prompt_section(b);
+            let persona = crate::bots::prompt_section_for_task(
+                b,
+                (!ws.is_empty()).then_some(ws.as_str()),
+                &prompt,
+            );
             if !persona.is_empty() {
                 prompt = format!("{persona}\n\n{prompt}");
             }
         }
-        let ws = r["workspacePath"].as_str().unwrap_or(".").to_string();
-        let base_cwd = if Path::new(&link.cwd).is_dir() { link.cwd.clone() } else { ws.clone() };
         let mut env = vec![
             ("MESHBOT_TICKET".to_string(), ticket_id.to_string()),
             ("MESHBOT_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),

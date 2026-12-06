@@ -32,6 +32,7 @@ pub mod routines;
 pub mod rpc;
 pub mod secrets;
 pub mod service;
+pub mod skills;
 pub mod snapshot;
 pub mod sync;
 pub mod sysmon;

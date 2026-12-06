@@ -137,7 +137,26 @@ describe("AgentMux Bot Mode, Guardrails & Fallback Studio E2E", () => {
       await browser.$("[data-testid='bot-row-bot:cursor-reviewer']")
     ).waitForDisplayed({ timeout: 5000 });
 
-    // Clean up custom bot via permanent type-name confirmation in BotEditorModal
+    // Create a custom skill in Settings -> Skills, verify it appears, then toggle it on Cursor Reviewer
+    await browser.tauri.execute(() => {
+      const btn = document.querySelector("[data-testid='settings-btn']") as HTMLElement | null;
+      btn?.click();
+    });
+    const skillsNav = await browser.$("[data-testid='settings-nav-skills']");
+    await skillsNav.waitForDisplayed({ timeout: 5000 });
+    await skillsNav.click();
+    const newSkillBtn = await browser.$("[data-testid='new-skill-btn']");
+    await newSkillBtn.waitForDisplayed({ timeout: 5000 });
+    await newSkillBtn.click();
+    await (await browser.$("[data-testid='skill-name-input']")).setValue("WDIO Skill");
+    await (await browser.$("[data-testid='skill-slug-input']")).setValue("wdio-skill");
+    await (await browser.$("[data-testid='skill-desc-input']")).setValue("Verify WDIO skill flow");
+    await (await browser.$("[data-testid='skill-body-input']")).setValue("Always run tests cleanly.");
+    await (await browser.$("[data-testid='save-skill-btn']")).click();
+    await (await browser.$("[data-testid='skill-row-wdio-skill']")).waitForDisplayed({ timeout: 5000 });
+    await (await browser.$("[data-testid='modal-close-btn']")).click();
+
+    // Open Cursor Reviewer BotEditorModal -> Skills tab -> set wdio-skill to Always & Save
     await browser.tauri.execute(() => {
       const el = document.querySelector(
         "[data-testid='bot-row-bot:cursor-reviewer']",
@@ -146,6 +165,29 @@ describe("AgentMux Bot Mode, Guardrails & Fallback Studio E2E", () => {
     });
     const modal2 = await browser.$("[data-testid='bot-editor-modal']");
     await modal2.waitForDisplayed({ timeout: 10000 });
+    const skillsTab = await browser.$("[data-testid='bot-tab-skills']");
+    await skillsTab.waitForDisplayed({ timeout: 5000 });
+    await skillsTab.click();
+    const skillsTabBody = await browser.$("[data-testid='bot-skills-tab']");
+    await skillsTabBody.waitForDisplayed({ timeout: 5000 });
+    const alwaysPill = await browser.$("[data-testid='bot-skill-wdio-skill-always']");
+    await alwaysPill.waitForDisplayed({ timeout: 5000 });
+    await alwaysPill.click();
+    await (await browser.$("[data-testid='save-bot-btn']")).click();
+    await browser.waitUntil(async () => !(await modal2.isExisting()), { timeout: 10000 });
+
+    // Clean up custom skill via RPC and delete custom bot via permanent type-name confirmation
+    await browser.tauri.execute(async ({ core }) => {
+      await core.invoke("rpc_invoke", { cmd: "delete_skill", args: { slug: "wdio-skill" } });
+    });
+    await browser.tauri.execute(() => {
+      const el = document.querySelector(
+        "[data-testid='bot-row-bot:cursor-reviewer']",
+      ) as HTMLElement | null;
+      el?.click();
+    });
+    const modal3 = await browser.$("[data-testid='bot-editor-modal']");
+    await modal3.waitForDisplayed({ timeout: 10000 });
     const delBtn = await browser.$("[data-testid='delete-bot-btn']");
     await delBtn.click();
 

@@ -117,10 +117,21 @@ pub fn build(vault: &Vault, t: &Value, room: &Value, allow_edits: bool) -> Resul
         prefix.push_str(&format!("\n## Hard rules (always apply)\n{rules}\n"));
     }
     if let Ok(Some(bot)) = vault.resolve_bot(to) {
-        let persona = crate::bots::prompt_section(&bot);
+        let persona = crate::bots::prompt_section_persona(&bot);
         if !persona.is_empty() {
             prefix.push('\n');
             prefix.push_str(&clip(&persona, 768));
+            prefix.push('\n');
+        }
+        let q = t["question"].as_str().unwrap_or("");
+        let skills_sec = crate::skills::prompt_section_for_skills(
+            &bot,
+            (!ws.is_empty()).then_some(ws),
+            q,
+        );
+        if !skills_sec.is_empty() {
+            prefix.push('\n');
+            prefix.push_str(&skills_sec);
             prefix.push('\n');
         }
     }
