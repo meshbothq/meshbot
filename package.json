@@ -1,22 +1,22 @@
 {
-  "name": "agentmux",
+  "name": "meshbot",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "scripts": {
     "build": "vite build",
     "lint": "tsc --noEmit",
     "dev:ui": "vite",
     "dev": "tauri dev",
-    "debug": "osascript -e 'quit app \"AgentMux\"' 2>/dev/null; tauri dev",
+    "debug": "osascript -e 'quit app \"MeshBot\"' 2>/dev/null; tauri dev",
     "tauri": "tauri",
-    "test:e2e": "VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p agentmux-app --features tauri/custom-protocol && wdio run wdio.conf.ts",
+    "test:e2e": "VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && wdio run wdio.conf.ts",
     "test:e2e:run": "wdio run wdio.conf.ts",
     "test:e2e:inbox": "wdio run wdio.conf.ts --suite inbox",
-    "test:e2e:openui": "AGENTMUX_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p agentmux-app --features tauri/custom-protocol && AGENTMUX_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite openui",
-    "test:e2e:plans": "AGENTMUX_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p agentmux-app --features tauri/custom-protocol && AGENTMUX_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite plans",
-    "test:e2e:showcase": "VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p agentmux-app --features tauri/custom-protocol && wdio run wdio.conf.ts --suite showcase",
-    "test:e2e:gemini": "AGENTMUX_E2E_LIVE=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p agentmux-app --features tauri/custom-protocol && AGENTMUX_E2E_LIVE=1 wdio run wdio.conf.ts --suite gemini"
+    "test:e2e:openui": "MESHBOT_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite openui",
+    "test:e2e:plans": "MESHBOT_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite plans",
+    "test:e2e:showcase": "VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && wdio run wdio.conf.ts --suite showcase",
+    "test:e2e:gemini": "MESHBOT_E2E_LIVE=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_LIVE=1 wdio run wdio.conf.ts --suite gemini"
   },
   "dependencies": {
     "@openuidev/react-lang": "^1.2.0",

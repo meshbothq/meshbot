@@ -20,14 +20,14 @@ export function Avatar({
   ringTitle?: string;
   workingStage?: BotWorkStage | null;
 }) {
-  const meta = id === "user" || id === "agentmux" ? null : agentMeta(id);
+  const meta = id === "user" || id === "meshbot" || (id === "meshbot" || id === "agentmux") ? null : agentMeta(id);
   const color = meta?.color ?? "#6B7280";
   const label =
     id === "user"
       ? "You"
       : meta
         ? meta.name[0]?.toUpperCase()
-        : id === "agentmux"
+        : (id === "meshbot" || id === "agentmux")
           ? "A"
           : id[0]?.toUpperCase();
   // The provider's mark where we show one (see lib/marks.ts); Claude Code and custom agents get a letter.

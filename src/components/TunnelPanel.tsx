@@ -102,7 +102,7 @@ function CloudflareSetup({
                   title: "Start the Cloudflare setup over?",
                   confirm: "Start over",
                   danger: true,
-                  message: `The tunnel stops, AgentMux forgets ${gw.cfHostname} and its saved setup, and signs out of Cloudflare. Then set up your domain again: Cloudflare's sign-in page opens and you pick the domain. Grok connectors pointing at ${gw.cfHostname} stop working until a tunnel serves that address again. Nothing is deleted in your Cloudflare account.`,
+                  message: `The tunnel stops, MeshBot forgets ${gw.cfHostname} and its saved setup, and signs out of Cloudflare. Then set up your domain again: Cloudflare's sign-in page opens and you pick the domain. Grok connectors pointing at ${gw.cfHostname} stop working until a tunnel serves that address again. Nothing is deleted in your Cloudflare account.`,
                 })
               )
                 run(api.cfStartOver);
@@ -132,7 +132,7 @@ function CloudflareSetup({
         Permanent Cloudflare tunnel
       </div>
       <div className="text-zinc-500">
-        Free, with any domain in your Cloudflare account. AgentMux creates the
+        Free, with any domain in your Cloudflare account. MeshBot creates the
         tunnel and its DNS record, starts it and tests it.
       </div>
 
@@ -200,7 +200,7 @@ function CloudflareSetup({
       </div>
       <div className="pl-6 text-zinc-600">
         Type just the subdomain. Cloudflare doesn&apos;t tell apps which domain
-        you authorized, so AgentMux learns it when it creates the record and
+        you authorized, so MeshBot learns it when it creates the record and
         shows the full address here.
       </div>
       {check && (
@@ -380,10 +380,10 @@ export default function TunnelPanel({
     if (
       !holder.isSelf &&
       !(await ask({
-        title: "Stop the other AgentMux?",
+        title: "Stop the other MeshBot?",
         confirm: "Stop it",
         danger: true,
-        message: `Stop the other AgentMux process (pid ${holder.pid})?\n${holder.path}`,
+        message: `Stop the other MeshBot process (pid ${holder.pid})?\n${holder.path}`,
       }))
     )
       return;
@@ -449,8 +449,8 @@ export default function TunnelPanel({
         <div className="text-zinc-400">
           Cloud agents like Grok can&apos;t reach{" "}
           <span className="font-mono">localhost</span>. A tunnel publishes
-          AgentMux&apos;s HTTP endpoint over HTTPS while it runs. It is off by
-          default, stops when you quit AgentMux, and the token only unlocks{" "}
+          MeshBot&apos;s HTTP endpoint over HTTPS while it runs. It is off by
+          default, stops when you quit MeshBot, and the token only unlocks{" "}
           <span className="font-mono">{gw.tools.join(", ")}</span>.
         </div>
       )}
@@ -499,13 +499,13 @@ export default function TunnelPanel({
               disabled={busy}
               onChange={(e) => run(() => api.setAutostart(e.target.checked))}
             />
-            Start when AgentMux opens
+            Start when MeshBot opens
           </label>
         </div>
       ) : (
         <div className="rounded-md bg-amber-500/10 p-2 text-amber-200">
           <b>Temporary URL.</b> A quick tunnel gets a new random address every
-          time it or AgentMux restarts, and you&apos;d paste it into every Grok
+          time it or MeshBot restarts, and you&apos;d paste it into every Grok
           bot again. To keep one URL, connect your own domain through Cloudflare
           or a static ngrok domain below.
         </div>
@@ -552,7 +552,7 @@ export default function TunnelPanel({
         <Badge tone={tone}>{gw.state}</Badge>
         {gw.remote && (
           <span className="text-zinc-500">
-            served by the AgentMux background service
+            served by the MeshBot background service
           </span>
         )}
         {!gw.http && !holder && (
@@ -591,7 +591,7 @@ export default function TunnelPanel({
                 : "Cloudflare no longer accepts this tunnel's credentials."}
             </b>{" "}
             {gw.reauth === "cloudflare-login" &&
-              "Reconnect to fix it: AgentMux refreshes the tunnel's credentials, and opens Cloudflare's sign-in in your browser if your login expired. "}
+              "Reconnect to fix it: MeshBot refreshes the tunnel's credentials, and opens Cloudflare's sign-in in your browser if your login expired. "}
             {gw.reauth === "cloudflare-token" &&
               "This tunnel uses a token from the Cloudflare dashboard: copy a fresh one there (Zero Trust → Networks → Tunnels → your tunnel → install command) and paste it below under the token option. "}
             Your domain
@@ -648,7 +648,7 @@ export default function TunnelPanel({
           <div>
             <b>Your permanent tunnel was cleared.</b>{" "}
             <span className="font-mono">{gw.lostPermanent}</span> was set up and
-            working, but its settings are gone, so AgentMux won&apos;t quietly
+            working, but its settings are gone, so MeshBot won&apos;t quietly
             start a temporary URL in its place. Grok connectors pointing at it
             are offline until you restore it.
           </div>
@@ -690,12 +690,12 @@ export default function TunnelPanel({
           <span className="min-w-0 flex-1">
             {holder.isSelf ? (
               <>
-                Port {gw.port} is held by this app, but the AgentMux background
+                Port {gw.port} is held by this app, but the MeshBot background
                 service owns the tunnel, so it can&apos;t use the port.
               </>
             ) : holder.agentmux ? (
               <>
-                Port {gw.port} is held by another AgentMux process (pid{" "}
+                Port {gw.port} is held by another MeshBot process (pid{" "}
                 {holder.pid}), so the tunnel can&apos;t start.
                 <span className="block break-all font-mono text-[10.5px] text-amber-200/70">
                   {holder.path}
@@ -705,7 +705,7 @@ export default function TunnelPanel({
               <>
                 Port {gw.port} is used by{" "}
                 <span className="font-mono">{holder.path}</span> (pid{" "}
-                {holder.pid}), which isn&apos;t AgentMux. Quit that program to
+                {holder.pid}), which isn&apos;t MeshBot. Quit that program to
                 use the tunnel.
               </>
             )}

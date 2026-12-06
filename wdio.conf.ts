@@ -7,18 +7,22 @@ const ROOT = import.meta.dirname;
 const DEFAULT_BIN = path.resolve(
   ROOT,
   process.platform === "win32"
-    ? "target/debug/agentmux-app.exe"
-    : "target/debug/agentmux-app",
+    ? "target/debug/meshbot-app.exe"
+    : "target/debug/meshbot-app",
 );
-const APP_BINARY = process.env.AGENTMUX_E2E_BINARY
-  ? path.resolve(ROOT, process.env.AGENTMUX_E2E_BINARY)
+const APP_BINARY = process.env.MESHBOT_E2E_BINARY || process.env.AGENTMUX_E2E_BINARY
+  ? path.resolve(ROOT, (process.env.MESHBOT_E2E_BINARY || process.env.AGENTMUX_E2E_BINARY)!)
   : DEFAULT_BIN;
 
-// By default use the developer's existing ~/.agentmux setup, DB, Keychain, and rooms.
-// Pass AGENTMUX_E2E_ISOLATED=1 (e.g. in CI) to use a clean temporary AGENTMUX_HOME instead.
-const ISOLATED = process.env.AGENTMUX_E2E_ISOLATED === "1";
+// By default use the developer's existing ~/.meshbot setup, DB, Keychain, and rooms.
+// Pass MESHBOT_E2E_ISOLATED=1 (or AGENTMUX_E2E_ISOLATED=1) to use a clean temporary home instead.
+const ISOLATED =
+  process.env.MESHBOT_E2E_ISOLATED === "1" ||
+  process.env.AGENTMUX_E2E_ISOLATED === "1";
 const ISOLATED_HOME = ISOLATED
-  ? process.env.AGENTMUX_HOME || path.join(os.tmpdir(), `agentmux-wdio-${process.pid}`)
+  ? process.env.MESHBOT_HOME ||
+    process.env.AGENTMUX_HOME ||
+    path.join(os.tmpdir(), `meshbot-wdio-${process.pid}`)
   : undefined;
 
 const EMBEDDED_PORT = Number(process.env.TAURI_WEBDRIVER_PORT || 4446);
@@ -29,8 +33,12 @@ const serviceEnv: Record<string, string> = {
 if (ISOLATED && ISOLATED_HOME) {
   fs.mkdirSync(path.join(ISOLATED_HOME, "run"), { recursive: true });
   fs.writeFileSync(path.join(ISOLATED_HOME, "run", "paused"), "wdio-e2e\n");
+  process.env.MESHBOT_HOME = ISOLATED_HOME;
+  process.env.MESHBOT_SKIP_KEYCHAIN = "1";
   process.env.AGENTMUX_HOME = ISOLATED_HOME;
   process.env.AGENTMUX_SKIP_KEYCHAIN = "1";
+  serviceEnv.MESHBOT_HOME = ISOLATED_HOME;
+  serviceEnv.MESHBOT_SKIP_KEYCHAIN = "1";
   serviceEnv.AGENTMUX_HOME = ISOLATED_HOME;
   serviceEnv.AGENTMUX_SKIP_KEYCHAIN = "1";
 }

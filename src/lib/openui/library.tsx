@@ -1840,5 +1840,5 @@ export const agentmuxOpenUILibrary = createLibrary({
   actions: [submitDraftAction, rejectDraftAction, copyTextAction],
 });
 
-export type AgentMuxOpenUILibrary = typeof agentmuxOpenUILibrary;
+export type MeshBotOpenUILibrary = typeof agentmuxOpenUILibrary;
 export type { ReactNode };

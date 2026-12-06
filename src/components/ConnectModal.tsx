@@ -29,7 +29,7 @@ interface Props {
   onChanged: () => void;
 }
 
-// A wake that failed because the agent's CLI is signed out (same words AgentMux's core checks).
+// A wake that failed because the agent's CLI is signed out (same words MeshBot's core checks).
 const signedOut = (t: string) =>
   /failed to authenticate|oauth|not logged in|please log ?in|\/login|invalid api key|unauthenticated|authentication required|login required|\b401\b|login has expired/i.test(
     t,
@@ -125,7 +125,7 @@ export default function ConnectModal({
   // Remote providers (Grok) and direct API providers are not registered via local CLI MCP config.
   const manual = !!cat?.remoteAccess || cat?.wake === "api";
   const handshake = !!p?.connectedAt;
-  // The ping's answer: from this window's events, or by polling the vault when another AgentMux
+  // The ping's answer: from this window's events, or by polling the vault when another MeshBot
   // process (the background service) is the one handling it.
   const [polled, setPolled] = useState<
     { status: string; text: string } | undefined
@@ -147,7 +147,7 @@ export default function ConnectModal({
     return () => clearInterval(t);
   }, [ticket]);
   const reply = ticket ? (replies[ticket] ?? polled) : undefined;
-  const pingPrompt = `Check AgentMux: call mux_inbox and answer the test ping (${ticket ?? ""}) with mux_reply.`;
+  const pingPrompt = `Check MeshBot: call mesh_inbox and answer the test ping (${ticket ?? ""}) with mesh_reply.`;
   const meta = agentMeta(target);
 
   const run = async (fn: () => Promise<string>, label: string) => {
@@ -181,7 +181,7 @@ export default function ConnectModal({
       setWhKey(""); // the key now lives only in the macOS Keychain
       setMsg({
         ok: true,
-        text: "Webhook saved. The key is stored in the macOS Keychain, not in AgentMux's vault.",
+        text: "Webhook saved. The key is stored in the macOS Keychain, not in MeshBot's vault.",
       });
     } catch (e) {
       setMsg({ ok: false, text: `Save failed: ${e}` });
@@ -576,11 +576,11 @@ export default function ConnectModal({
             {sel === "claude-desktop" && (
               <div className="space-y-2.5 rounded-lg border border-white/10 p-3 text-xs text-zinc-400">
                 <div className="font-semibold text-zinc-200">
-                  Using AgentMux from Claude Desktop
+                  Using MeshBot from Claude Desktop
                 </div>
                 <div className="leading-relaxed">
                   Claude Desktop can&apos;t be woken automatically: it only
-                  reads AgentMux when you chat with it. After <b>Connect</b>,
+                  reads MeshBot when you chat with it. After <b>Connect</b>,
                   quit and reopen the Claude app. Then paste these into any
                   Claude chat:
                 </div>
@@ -588,20 +588,20 @@ export default function ConnectModal({
                   {
                     key: "check",
                     label: "1 · Check it works",
-                    text: "Use AgentMux: call mux_whoami and tell me which agent you are and which room you're in.",
-                    note: "It should say it's Claude Desktop. If it has no AgentMux tools, quit and reopen the Claude app, or click Re-register.",
+                    text: "Use MeshBot: call mesh_whoami and tell me which agent you are and which room you're in.",
+                    note: "It should say it's Claude Desktop. If it has no MeshBot tools, quit and reopen the Claude app, or click Re-register.",
                   },
                   {
                     key: "inbox",
                     label: "2 · Answer what's waiting",
-                    text: "Check AgentMux: call mux_inbox and answer every question waiting for you with mux_reply (use each ticket id). Include anything only this chat has, like scripts or decisions.",
-                    note: "Use this whenever AgentMux shows questions waiting for Claude Desktop, including test pings.",
+                    text: "Check MeshBot: call mesh_inbox and answer every question waiting for you with mesh_reply (use each ticket id). Include anything only this chat has, like scripts or decisions.",
+                    note: "Use this whenever MeshBot shows questions waiting for Claude Desktop, including test pings.",
                   },
                   {
                     key: "ask",
                     label: "3 · Hand work to another agent",
-                    text: "Use AgentMux: call mux_contacts, then ask the right agent with mux_ask_peer and a short topic. Wait for its reply with mux_get_reply.",
-                    note: "Replies come back in the same AgentMux thread; bots are woken with the answer.",
+                    text: "Use MeshBot: call mesh_contacts, then ask the right agent with mesh_ask_peer and a short topic. Wait for its reply with mesh_get_reply.",
+                    note: "Replies come back in the same MeshBot thread; bots are woken with the answer.",
                   },
                 ].map((x) => (
                   <div key={x.key}>
@@ -654,7 +654,7 @@ export default function ConnectModal({
                       : "~/.claude/settings.json"}
                     . When another agent answers after {cat?.name} stopped
                     waiting, the reply shows up in the same chat on your next
-                    message. AgentMux&apos;s own headless runs skip it.
+                    message. MeshBot&apos;s own headless runs skip it.
                   </span>
                 </span>
               </label>
@@ -724,7 +724,7 @@ export default function ConnectModal({
                     {meta.subtitle === null && !p?.registered && (
                       <div className="text-zinc-600">
                         The bot names itself on its first run, once its routine
-                        calls mux_register.
+                        calls mesh_register.
                       </div>
                     )}
                   </>
@@ -738,7 +738,7 @@ export default function ConnectModal({
 
                     <div>
                       <div className="mb-1 text-zinc-300">
-                        1 · Grok runs in the cloud, so it reaches AgentMux over
+                        1 · Grok runs in the cloud, so it reaches MeshBot over
                         HTTPS. Start a tunnel, then add its URL and token as a
                         custom MCP connector in Grok:
                       </div>
@@ -838,9 +838,9 @@ export default function ConnectModal({
                       Without a webhook, questions to{" "}
                       <span className="font-mono">@{bot}</span> wait in its
                       inbox until Grok calls{" "}
-                      <span className="font-mono">mux_inbox</span>. A webhook
+                      <span className="font-mono">mesh_inbox</span>. A webhook
                       only starts a run; Grok answers by calling{" "}
-                      <span className="font-mono">mux_reply</span>, so step 1 is
+                      <span className="font-mono">mesh_reply</span>, so step 1 is
                       required. Quick tunnels get a new URL each time they
                       start, so update the connector in Grok when it changes
                       (ngrok with a reserved domain keeps one URL).
@@ -877,7 +877,7 @@ export default function ConnectModal({
                 <span className="text-zinc-400">
                   {d.installed ? (
                     <>
-                      AgentMux isn&apos;t registered in {meta.name}. Click{" "}
+                      MeshBot isn&apos;t registered in {meta.name}. Click{" "}
                       <b>Register MCP</b> to add it.
                     </>
                   ) : (
@@ -896,7 +896,7 @@ export default function ConnectModal({
                 <span className="text-zinc-400">
                   Waiting for first MCP handshake from {meta.name} on{" "}
                   <span className="font-mono">
-                    {ov.socket.replace(ov.home, "~/.agentmux")}
+                    {ov.socket.replace(ov.home, "~/.meshbot")}
                   </span>
                   … restart the app after registering.
                 </span>
@@ -910,7 +910,7 @@ export default function ConnectModal({
                   <div className="space-y-2 text-zinc-400">
                     <div>
                       Sent to {meta.name}&apos;s inbox. {meta.name} can&apos;t
-                      be woken automatically: it reads AgentMux only when you
+                      be woken automatically: it reads MeshBot only when you
                       use it. Open{" "}
                       {target === "claude-desktop"
                         ? "the Claude app"
@@ -951,7 +951,7 @@ export default function ConnectModal({
                       {meta.name} is signed out
                     </div>
                     <div className="mb-2 leading-relaxed text-zinc-400">
-                      Its command-line login expired, so AgentMux can&apos;t
+                      Its command-line login expired, so MeshBot can&apos;t
                       wake it (the app you chat in may still work: it has its
                       own login). Sign in once in Terminal, then send the test
                       ping again.

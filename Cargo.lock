@@ -20,63 +20,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agentmux-app"
-version = "1.2.0"
-dependencies = [
- "agentmux-core",
- "anyhow",
- "chrono",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tauri-plugin-wdio",
- "tauri-plugin-wdio-webdriver",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "agentmux-cli"
-version = "1.2.0"
-dependencies = [
- "agentmux-core",
- "anyhow",
- "clap",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "agentmux-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "chrono",
- "dirs",
- "futures-util",
- "hmac",
- "keyring",
- "notify",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.1",
- "tokio",
- "toml 0.9.12+spec-1.1.0",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2714,6 +2657,63 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "meshbot-app"
+version = "1.2.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "meshbot-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tauri-plugin-wdio",
+ "tauri-plugin-wdio-webdriver",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "meshbot-cli"
+version = "1.2.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "meshbot-core",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "meshbot-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "dirs",
+ "futures-util",
+ "hmac",
+ "keyring",
+ "notify",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.11.1",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

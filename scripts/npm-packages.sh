@@ -7,49 +7,49 @@ abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 V="$1"; ARM="$(abs "$2")"; X64="$(abs "$3")"; OUT="$(abs "$4")"
 cd "$(dirname "$0")/.."
 rm -rf "$OUT"; mkdir -p "$OUT"
-REPO='{"type":"git","url":"git+https://github.com/agentmuxhq/agentmux-mcp.git"}'
+REPO='{"type":"git","url":"git+https://github.com/meshbothq/meshbot.git"}'
 
 for A in arm64 x64; do
   D="$OUT/cli-darwin-$A"; mkdir -p "$D/bin"
   SRC="$ARM"; [ "$A" = x64 ] && SRC="$X64"
-  cp "$SRC" "$D/bin/agentmux"; chmod 755 "$D/bin/agentmux"
+  cp "$SRC" "$D/bin/meshbot"; chmod 755 "$D/bin/meshbot"
   cat > "$D/package.json" <<JSON
 {
-  "name": "@agentmuxhq/cli-darwin-$A",
+  "name": "@meshbothq/cli-darwin-$A",
   "version": "$V",
-  "description": "AgentMux binary for $A Macs. Install @agentmuxhq/cli instead.",
+  "description": "MeshBot binary for $A Macs. Install @meshbothq/cli instead.",
   "os": ["darwin"],
   "cpu": ["$A"],
-  "files": ["bin/agentmux"],
+  "files": ["bin/meshbot"],
   "license": "Apache-2.0",
   "repository": $REPO,
-  "homepage": "https://agentmux.dev"
+  "homepage": "https://meshbot.dev"
 }
 JSON
-  printf '# @agentmuxhq/cli-darwin-%s\n\nThe AgentMux binary for %s Macs, installed automatically by [@agentmuxhq/cli](https://www.npmjs.com/package/@agentmuxhq/cli).\n' "$A" "$A" > "$D/README.md"
+  printf '# @meshbothq/cli-darwin-%s\n\nThe MeshBot binary for %s Macs, installed automatically by [@meshbothq/cli](https://www.npmjs.com/package/@meshbothq/cli).\n' "$A" "$A" > "$D/README.md"
 done
 
 D="$OUT/cli"; mkdir -p "$D/bin"
-cp npm/cli/bin/agentmux.js "$D/bin/agentmux.js"; chmod 755 "$D/bin/agentmux.js"
+cp npm/cli/bin/meshbot.js "$D/bin/meshbot.js"; chmod 755 "$D/bin/meshbot.js"
 cp npm/cli/README.md "$D/README.md"; cp LICENSE "$D/LICENSE"
 cat > "$D/package.json" <<JSON
 {
-  "name": "@agentmuxhq/cli",
+  "name": "@meshbothq/cli",
   "version": "$V",
-  "description": "Let your AI agents message each other: one local MCP server for Cursor, Claude Code, Codex and Grok bots (macOS).",
-  "bin": { "agentmux": "bin/agentmux.js" },
-  "files": ["bin/agentmux.js", "README.md", "LICENSE"],
+  "description": "Provider-agnostic multi-agent workbench and 24/7 bot routines (macOS & Linux).",
+  "bin": { "meshbot": "bin/meshbot.js" },
+  "files": ["bin/meshbot.js", "README.md", "LICENSE"],
   "os": ["darwin"],
   "engines": { "node": ">=18" },
   "optionalDependencies": {
-    "@agentmuxhq/cli-darwin-arm64": "$V",
-    "@agentmuxhq/cli-darwin-x64": "$V"
+    "@meshbothq/cli-darwin-arm64": "$V",
+    "@meshbothq/cli-darwin-x64": "$V"
   },
-  "keywords": ["mcp", "model-context-protocol", "a2a", "agents", "cursor", "claude-code", "codex", "grok"],
+  "keywords": ["mcp", "model-context-protocol", "a2a", "agents", "cursor", "claude-code", "codex", "grok", "meshbot"],
   "license": "Apache-2.0",
   "repository": $REPO,
-  "homepage": "https://agentmux.dev",
-  "bugs": "https://github.com/agentmuxhq/agentmux-mcp/issues"
+  "homepage": "https://meshbot.dev",
+  "bugs": "https://github.com/meshbothq/meshbot/issues"
 }
 JSON
 echo "npm packages for $V in $OUT"

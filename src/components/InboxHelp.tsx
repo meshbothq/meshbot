@@ -38,8 +38,8 @@ export default function InboxHelp({
         const n = g.ids.length;
         const from = [...g.from].join(", ");
         const prompt =
-          `Check AgentMux: you have ${n} question${n > 1 ? "s" : ""} waiting from ${from} (${g.ids.join(", ")}). ` +
-          `Call mux_inbox to read them, then answer each one with mux_reply and its ticket id. ` +
+          `Check MeshBot: you have ${n} question${n > 1 ? "s" : ""} waiting from ${from} (${g.ids.join(", ")}). ` +
+          `Call mesh_inbox to read them, then answer each one with mesh_reply and its ticket id. ` +
           `If an answer needs something only this chat has (a script, files, decisions), include it in full, or save it where the question asks.`;
         return (
           <div
@@ -51,9 +51,9 @@ export default function InboxHelp({
               {n} question{n > 1 ? "s" : ""} waiting for {name}
             </div>
             <div className="mb-2 leading-relaxed text-zinc-400">
-              {name} can&apos;t be woken automatically: it only reads AgentMux
+              {name} can&apos;t be woken automatically: it only reads MeshBot
               when you use it. Open {app}, and paste this into a chat that has
-              AgentMux. When it answers, AgentMux passes the reply to {from} on
+              MeshBot. When it answers, MeshBot passes the reply to {from} on
               its own
               {from === "you"
                 ? ""

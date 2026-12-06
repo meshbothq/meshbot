@@ -279,7 +279,7 @@ export default function ProviderUsageCard({
       {err && <div className="mb-2 text-[11px] text-red-400">{err}</div>}
       {!inTauri() && (
         <div className="text-[11px] text-zinc-500">
-          Open in AgentMux desktop to inspect live provider quotas.
+          Open in MeshBot desktop to inspect live provider quotas.
         </div>
       )}
       {inTauri() && items.length === 0 && !loading && !err && (

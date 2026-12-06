@@ -456,7 +456,7 @@ export default function BotEditorModal({
                   className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-white/30 disabled:opacity-50"
                 >
                   <option value="native">
-                    AgentMux Native Rust (CLI + API + Snapshots)
+                    MeshBot Native Rust (CLI + API + Snapshots)
                   </option>
                   <option value="hermes">
                     Hermes Agent (Isolated HERMES_HOME per Bot)

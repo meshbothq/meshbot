@@ -1,11 +1,11 @@
 [package]
-name = "agentmux-app"
-version = "1.2.0"
+name = "meshbot-app"
+version = "1.2.1"
 edition = "2024"
-description = "AgentMux desktop app"
+description = "MeshBot desktop app"
 
 [lib]
-name = "agentmux_app_lib"
+name = "meshbot_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 wdio-e2e = []
 
 [dependencies]
-agentmux-core = { version = "0.1.0", path = "../crates/agentmux-core" }
+meshbot-core = { version = "0.1.0", path = "../crates/meshbot-core" }
 anyhow = "1.0.104"
 chrono = "0.4.45"
 serde = { version = "1.0.229", features = ["derive"] }

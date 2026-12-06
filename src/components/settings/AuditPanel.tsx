@@ -37,7 +37,7 @@ export default function AuditPanel({
 
   // MCP Inspector state
   const [tools, setTools] = useState<any[]>([]);
-  const [tool, setTool] = useState("mux_system_status");
+  const [tool, setTool] = useState("mesh_system_status");
   const [args, setArgs] = useState("{}");
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);
@@ -220,7 +220,7 @@ export default function AuditPanel({
       {sub === "vault" &&
         (!files.length ? (
           <div className="text-xs text-zinc-500">
-            No thread files yet. They appear in ~/.agentmux/threads once agents
+            No thread files yet. They appear in ~/.meshbot/threads once agents
             talk.
           </div>
         ) : (

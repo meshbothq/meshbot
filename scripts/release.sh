@@ -9,10 +9,10 @@ V="${1:?usage: scripts/release.sh X.Y.Z}"
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release from main"; exit 1; }
 
 sed -i '' -E "s/^(  \"version\": )\"[^\"]+\"/\1\"$V\"/" src-tauri/tauri.conf.json package.json
-sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$V\"/" src-tauri/Cargo.toml crates/agentmux-cli/Cargo.toml
+sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$V\"/" src-tauri/Cargo.toml crates/meshbot-cli/Cargo.toml
 cargo update -w >/dev/null 2>&1 || true
 
 git commit -am "Release v$V"
 git tag "v$V"
 git push origin main "v$V"
-echo "Tagged v$V. Watch it at: https://github.com/agentmuxhq/agentmux-mcp/actions"
+echo "Tagged v$V. Watch it at: https://github.com/meshbothq/meshbot/actions"

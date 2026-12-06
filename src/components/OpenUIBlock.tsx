@@ -103,20 +103,20 @@ export default function OpenUIBlock({
 
   const toolProvider = useMemo(
     () => ({
-      mux_usage: async (args: Record<string, unknown>) =>
+      mesh_usage: async (args: Record<string, unknown>) =>
         await api.providerUsage(
           typeof args.agent === "string" ? args.agent : undefined,
           Boolean(args.refresh),
         ),
-      mux_ping: async (args: Record<string, unknown>) =>
+      mesh_ping: async (args: Record<string, unknown>) =>
         await api.providerHealth(
           typeof args.agent === "string" ? args.agent : undefined,
           Boolean(args.refresh),
         ),
-      mux_system_status: async () => await api.systemStatus(),
-      mux_thread_diff: async () =>
+      mesh_system_status: async () => await api.systemStatus(),
+      mesh_thread_diff: async () =>
         sessionId ? await api.threadDiff(sessionId) : { files: [], totalFiles: 0 },
-      mux_approve_thread: async (args: Record<string, unknown>) => {
+      mesh_approve_thread: async (args: Record<string, unknown>) => {
         if (!sessionId) throw new Error("No active thread");
         return await api.approveThread(
           sessionId,
@@ -125,7 +125,7 @@ export default function OpenUIBlock({
           args.useWorktree !== false,
         );
       },
-      mux_review_file: async (args: Record<string, unknown>) => {
+      mesh_review_file: async (args: Record<string, unknown>) => {
         if (!sessionId) throw new Error("No active thread");
         return await api.reviewFile(
           sessionId,

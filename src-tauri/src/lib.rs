@@ -1,5 +1,5 @@
-use agentmux_core::gateway::Gateway;
-use agentmux_core::{config, connectors, context, daemon, mcp, sync, vault, webhook, CallerCtx, Core};
+use meshbot_core::gateway::Gateway;
+use meshbot_core::{config, connectors, context, daemon, mcp, sync, vault, webhook, CallerCtx, Core};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -126,7 +126,7 @@ fn get_overview(state: State<'_, AppState>) -> Result<Value, String> {
         "home": config::home().to_string_lossy(),
         "providers": core.vault.providers().map_err(err)?,
         "bots": core.vault.list_bots().map_err(err)?,
-        "catalog": agentmux_core::providers::catalog(),
+        "catalog": meshbot_core::providers::catalog(),
         "rooms": rooms,
     }))
 }
@@ -135,7 +135,7 @@ fn get_overview(state: State<'_, AppState>) -> Result<Value, String> {
 #[tauri::command]
 async fn detect_providers() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let v: Vec<Value> = agentmux_core::providers::all().iter().map(|p| agentmux_core::providers::describe(p.as_ref())).collect();
+        let v: Vec<Value> = meshbot_core::providers::all().iter().map(|p| meshbot_core::providers::describe(p.as_ref())).collect();
         json!(v)
     })
     .await
@@ -170,7 +170,7 @@ fn get_messages(state: State<'_, AppState>, session_id: String) -> Result<Value,
     let v = &state.core.vault;
     let mut msgs = v.messages(&session_id).map_err(err)?;
     for m in msgs.iter_mut() {
-        let atts = agentmux_core::media::list_for_message(v, m["id"].as_str().unwrap_or("")).unwrap_or_default();
+        let atts = meshbot_core::media::list_for_message(v, m["id"].as_str().unwrap_or("")).unwrap_or_default();
         if !atts.is_empty() {
             m["attachments"] = json!(atts);
         }
@@ -182,8 +182,8 @@ fn get_messages(state: State<'_, AppState>, session_id: String) -> Result<Value,
 /// ids and the line describing them for the message text.
 fn store_ui_attachments(core: &Core, attachments: &Option<Vec<Value>>) -> Result<(Vec<String>, String), String> {
     let Some(list) = attachments.as_ref().filter(|l| !l.is_empty()) else { return Ok((vec![], String::new())) };
-    let saved: Vec<Value> = list.iter().map(|a| agentmux_core::media::save(&core.vault, "", "", a, true)).collect::<anyhow::Result<_>>().map_err(err)?;
-    Ok((saved.iter().filter_map(|x| x["id"].as_str().map(String::from)).collect(), agentmux_core::media::describe(&saved)))
+    let saved: Vec<Value> = list.iter().map(|a| meshbot_core::media::save(&core.vault, "", "", a, true)).collect::<anyhow::Result<_>>().map_err(err)?;
+    Ok((saved.iter().filter_map(|x| x["id"].as_str().map(String::from)).collect(), meshbot_core::media::describe(&saved)))
 }
 
 /// Send a message as the human user to an agent; the reply arrives as a `mux://event`.
@@ -205,7 +205,7 @@ async fn send_message(
     let text = if desc.is_empty() { text } else { format!("{text}\n{desc}") };
     let model = model.filter(|m| !m.trim().is_empty());
     state.core.preflight_ping(&to, true, session.as_deref()).await.map_err(err)?;
-    let opts = agentmux_core::AskOpts {
+    let opts = meshbot_core::AskOpts {
         attachments: ids,
         model,
         profile_confirmed: true,
@@ -232,14 +232,14 @@ async fn check_provider_health(
             .flatten()
             .map(|b| b.primary_provider)
             .unwrap_or_else(|| id.to_string());
-        let mut one = agentmux_core::providers::ping_health(&state.core.vault, &target_prov, force)
+        let mut one = meshbot_core::providers::ping_health(&state.core.vault, &target_prov, force)
             .await
             .map_err(err)?;
         one.agent = id.to_string();
         let _ = state.core.emit("health", serde_json::to_value(&one).unwrap_or(Value::Null));
         serde_json::to_value(vec![one]).map_err(err)
     } else {
-        let all = agentmux_core::providers::ping_all_health(&state.core.vault, force)
+        let all = meshbot_core::providers::ping_all_health(&state.core.vault, force)
             .await
             .map_err(err)?;
         serde_json::to_value(all).map_err(err)
@@ -288,7 +288,7 @@ async fn list_agent_models(state: State<'_, AppState>, agent: String) -> Result<
         .map(|b| b.primary_provider)
         .unwrap_or_else(|| agent.clone());
     tokio::task::spawn_blocking(move || {
-        let mut v = agentmux_core::providers::list_models(&resolved);
+        let mut v = meshbot_core::providers::list_models(&resolved);
         if v.is_object() {
             v["agent"] = json!(agent);
         }
@@ -348,7 +348,7 @@ fn get_bot_files(state: State<'_, AppState>, id: String) -> Result<Value, String
         .get_bot(&id)
         .map_err(err)?
         .ok_or_else(|| format!("unknown bot '{id}'"))?;
-    let files = agentmux_core::bots::ensure_bot_files(&bot).map_err(err)?;
+    let files = meshbot_core::bots::ensure_bot_files(&bot).map_err(err)?;
     serde_json::to_value(files).map_err(err)
 }
 
@@ -366,7 +366,7 @@ fn save_bot_files(
         .get_bot(&id)
         .map_err(err)?
         .ok_or_else(|| format!("unknown bot '{id}'"))?;
-    let files = agentmux_core::bots::save_bot_files(
+    let files = meshbot_core::bots::save_bot_files(
         &state.core.vault,
         &bot,
         soul_md.as_deref(),
@@ -386,7 +386,7 @@ async fn compress_bot_memory(state: State<'_, AppState>, id: String) -> Result<V
         .get_bot(&id)
         .map_err(err)?
         .ok_or_else(|| format!("unknown bot '{id}'"))?;
-    let res = agentmux_core::harness::compress_bot_memory(&state.core.vault, &bot)
+    let res = meshbot_core::harness::compress_bot_memory(&state.core.vault, &bot)
         .await
         .map_err(err)?;
     state.core.emit("bot", json!({"action": "memory_compressed", "id": id}));
@@ -401,12 +401,12 @@ async fn get_provider_usage(
 ) -> Result<Value, String> {
     let force = refresh.unwrap_or(false);
     if let Some(id) = agent.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let one = agentmux_core::providers::get_usage(&state.core.vault, id, force)
+        let one = meshbot_core::providers::get_usage(&state.core.vault, id, force)
             .await
             .map_err(err)?;
         serde_json::to_value(vec![one]).map_err(err)
     } else {
-        let all = agentmux_core::providers::get_all_usage(&state.core.vault, force)
+        let all = meshbot_core::providers::get_all_usage(&state.core.vault, force)
             .await
             .map_err(err)?;
         serde_json::to_value(all).map_err(err)
@@ -429,7 +429,7 @@ async fn ask_all(state: State<'_, AppState>, room: String, session: String, text
             tracing::warn!("skipping @{m} in ask_all: {e}");
             continue;
         }
-        let opts = agentmux_core::AskOpts { attachments: if i == 0 { ids.clone() } else { vec![] }, profile_confirmed: true, ..Default::default() };
+        let opts = meshbot_core::AskOpts { attachments: if i == 0 { ids.clone() } else { vec![] }, profile_confirmed: true, ..Default::default() };
         match state.core.start_ticket_with(&user_ctx(&ws), Some(&room), Some(&session), m, &text, None, &opts) {
             Ok(t) => out.push(json!({"to": m, "ticket": t})),
             Err(e) => out.push(json!({"to": m, "error": e.to_string()})),
@@ -460,7 +460,7 @@ fn get_all_settings(state: State<'_, AppState>) -> Result<Value, String> {
     for k in config::UI_SETTINGS {
         map.insert((*k).to_string(), json!(state.core.vault.setting(k).map_err(err)?));
     }
-    for p in agentmux_core::providers::all() {
+    for p in meshbot_core::providers::all() {
         let id = p.info().id;
         if p.caps().wake == "cli" {
             for kind in ["plan", "execute"] {
@@ -478,7 +478,7 @@ fn get_all_settings(state: State<'_, AppState>) -> Result<Value, String> {
 fn get_system_status(state: State<'_, AppState>) -> Result<Value, String> {
     let mut snap = state.core.vault.system_snapshot(None).map_err(err)?;
     snap["providers"] = json!(state.core.vault.providers().map_err(err)?);
-    snap["engines"] = agentmux_core::engines::status(&state.core.vault);
+    snap["engines"] = meshbot_core::engines::status(&state.core.vault);
     snap["wakeTimeoutSecs"] = json!(config::wake_timeout_secs());
     snap["maxHops"] = json!(config::MAX_HOPS);
     Ok(snap)
@@ -503,16 +503,16 @@ fn get_recent_activity(
 #[tauri::command]
 fn get_memory_status(state: State<'_, AppState>) -> Result<Value, String> {
     let counts = state.core.vault.memory_snapshot(None).map_err(err)?;
-    let engines = agentmux_core::engines::status(&state.core.vault);
+    let engines = meshbot_core::engines::status(&state.core.vault);
     let rules = state.core.vault.list_learned_rules(None).map_err(err)?;
-    let stats = agentmux_core::router::stats(&state.core.vault).unwrap_or(json!({}));
+    let stats = meshbot_core::router::stats(&state.core.vault).unwrap_or(json!({}));
     Ok(json!({
         "counts": counts,
         "engines": engines,
         "learnedRules": rules,
         "routerStats": stats,
-        "contextBudgetBytes": state.core.vault.setting("brief.context_max_bytes").ok().flatten().and_then(|v| v.parse::<usize>().ok()).unwrap_or(agentmux_core::brief::CONTEXT_MAX),
-        "deltaBudgetBytes": state.core.vault.setting("brief.delta_max_bytes").ok().flatten().and_then(|v| v.parse::<usize>().ok()).unwrap_or(agentmux_core::brief::DELTA_MAX),
+        "contextBudgetBytes": state.core.vault.setting("brief.context_max_bytes").ok().flatten().and_then(|v| v.parse::<usize>().ok()).unwrap_or(meshbot_core::brief::CONTEXT_MAX),
+        "deltaBudgetBytes": state.core.vault.setting("brief.delta_max_bytes").ok().flatten().and_then(|v| v.parse::<usize>().ok()).unwrap_or(meshbot_core::brief::DELTA_MAX),
     }))
 }
 
@@ -573,7 +573,7 @@ fn delete_agent_memory(state: State<'_, AppState>, id_or_key: String, agent: Opt
 #[tauri::command]
 async fn list_worktrees(state: State<'_, AppState>) -> Result<Value, String> {
     let v = state.core.vault.clone();
-    tokio::task::spawn_blocking(move || agentmux_core::worktree::list_all_worktrees(&v))
+    tokio::task::spawn_blocking(move || meshbot_core::worktree::list_all_worktrees(&v))
         .await
         .map_err(err)?
         .map_err(err)
@@ -582,7 +582,7 @@ async fn list_worktrees(state: State<'_, AppState>) -> Result<Value, String> {
 #[tauri::command]
 async fn prune_worktree(state: State<'_, AppState>, path: String, force: Option<bool>) -> Result<(), String> {
     let v = state.core.vault.clone();
-    tokio::task::spawn_blocking(move || agentmux_core::worktree::prune_worktree(&v, &path, force.unwrap_or(false)))
+    tokio::task::spawn_blocking(move || meshbot_core::worktree::prune_worktree(&v, &path, force.unwrap_or(false)))
         .await
         .map_err(err)?
         .map_err(err)
@@ -618,27 +618,27 @@ fn ticket_status(state: State<'_, AppState>, id: String) -> Result<Value, String
 
 #[tauri::command]
 fn engines_status(state: State<'_, AppState>) -> Value {
-    agentmux_core::engines::status(&state.core.vault)
+    meshbot_core::engines::status(&state.core.vault)
 }
 
 #[tauri::command]
 fn engines_configure(state: State<'_, AppState>, role: String, cfg: Value) -> Result<Value, String> {
-    agentmux_core::engines::configure(&state.core.vault, &role, &cfg).map_err(err)
+    meshbot_core::engines::configure(&state.core.vault, &role, &cfg).map_err(err)
 }
 
 #[tauri::command]
 async fn engines_test(state: State<'_, AppState>, role: String) -> Result<String, String> {
-    agentmux_core::engines::test(&state.core.vault, &role).await.map_err(err)
+    meshbot_core::engines::test(&state.core.vault, &role).await.map_err(err)
 }
 
 #[tauri::command]
 fn router_stats(state: State<'_, AppState>) -> Result<Value, String> {
-    agentmux_core::router::stats(&state.core.vault).map_err(err)
+    meshbot_core::router::stats(&state.core.vault).map_err(err)
 }
 
 #[tauri::command]
 fn get_local_router_status(state: State<'_, AppState>) -> Value {
-    agentmux_core::local_router::status(&state.core.vault)
+    meshbot_core::local_router::status(&state.core.vault)
 }
 
 #[tauri::command]
@@ -669,8 +669,8 @@ fn save_thread_plan(
     reasoning_effort: Option<String>,
     params: Option<Value>,
     goals: Option<Vec<String>>,
-    todos: Option<Vec<agentmux_core::plans::PlanTodo>>,
-    questions: Option<Vec<agentmux_core::plans::PlanQuestion>>,
+    todos: Option<Vec<meshbot_core::plans::PlanTodo>>,
+    questions: Option<Vec<meshbot_core::plans::PlanQuestion>>,
 ) -> Result<Value, String> {
     let plan = state
         .core
@@ -799,7 +799,7 @@ async fn approve_thread(
 #[tauri::command]
 async fn get_thread_diff(state: State<'_, AppState>, session: String) -> Result<Value, String> {
     let v = state.core.vault.clone();
-    tokio::task::spawn_blocking(move || agentmux_core::worktree::worktree_diff(&v, &session))
+    tokio::task::spawn_blocking(move || meshbot_core::worktree::worktree_diff(&v, &session))
         .await
         .map_err(err)?
         .map_err(err)
@@ -813,7 +813,7 @@ async fn get_thread_file_contents(
     path: String,
 ) -> Result<Value, String> {
     let v = state.core.vault.clone();
-    tokio::task::spawn_blocking(move || agentmux_core::worktree::read_file_pair(&v, &session, &repo, &path))
+    tokio::task::spawn_blocking(move || meshbot_core::worktree::read_file_pair(&v, &session, &repo, &path))
         .await
         .map_err(err)?
         .map_err(err)
@@ -829,7 +829,7 @@ async fn review_worktree_file(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::review_file(&core.vault, &sess, &repo, &path, &action))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::review_file(&core.vault, &sess, &repo, &path, &action))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -848,7 +848,7 @@ async fn review_worktree_hunk(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::review_hunk(&core.vault, &sess, &repo, &path, hunk_index, &action))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::review_hunk(&core.vault, &sess, &repo, &path, hunk_index, &action))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -865,7 +865,7 @@ async fn review_worktree_all(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::review_all(&core.vault, &sess, &repo, &action))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::review_all(&core.vault, &sess, &repo, &action))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -883,7 +883,7 @@ async fn commit_thread_repo(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::commit_repo(&core.vault, &sess, &repo, &message, files))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::commit_repo(&core.vault, &sess, &repo, &message, files))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -899,7 +899,7 @@ async fn push_thread_repo(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::push_repo(&core.vault, &sess, &repo))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::push_repo(&core.vault, &sess, &repo))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -915,7 +915,7 @@ async fn rewind_thread_snapshot(
 ) -> Result<Value, String> {
     let core = state.core.clone();
     let sess = session.clone();
-    let res = tokio::task::spawn_blocking(move || agentmux_core::worktree::rewind_snapshot(&core.vault, &sess, &snapshot_id))
+    let res = tokio::task::spawn_blocking(move || meshbot_core::worktree::rewind_snapshot(&core.vault, &sess, &snapshot_id))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -926,7 +926,7 @@ async fn rewind_thread_snapshot(
 
 #[tauri::command]
 fn get_handoff_brief(state: State<'_, AppState>, session: String, target_agent: Option<String>) -> Result<String, String> {
-    agentmux_core::brief::handoff_brief(&state.core.vault, &session, target_agent.as_deref()).map_err(err)
+    meshbot_core::brief::handoff_brief(&state.core.vault, &session, target_agent.as_deref()).map_err(err)
 }
 
 /// A thread's contextual summary; `refresh` rebuilds it now.
@@ -934,11 +934,11 @@ fn get_handoff_brief(state: State<'_, AppState>, session: String, target_agent: 
 async fn thread_summary(state: State<'_, AppState>, session: String, refresh: bool) -> Result<Value, String> {
     let v = &state.core.vault;
     if !refresh {
-        if let Some(s) = agentmux_core::memory::summary_of(v, &session).map_err(err)? {
+        if let Some(s) = meshbot_core::memory::summary_of(v, &session).map_err(err)? {
             return Ok(json!({"summary": s}));
         }
     }
-    let (s, engine) = agentmux_core::memory::summarize(v, &session).await.map_err(err)?;
+    let (s, engine) = meshbot_core::memory::summarize(v, &session).await.map_err(err)?;
     Ok(json!({"summary": s, "engine": engine}))
 }
 
@@ -946,17 +946,17 @@ async fn thread_summary(state: State<'_, AppState>, session: String, refresh: bo
 async fn room_brief(state: State<'_, AppState>, room: String, refresh: bool) -> Result<String, String> {
     let v = &state.core.vault;
     if !refresh {
-        if let Some(b) = agentmux_core::memory::brief_of(v, &room).map_err(err)? {
+        if let Some(b) = meshbot_core::memory::brief_of(v, &room).map_err(err)? {
             return Ok(b);
         }
     }
-    agentmux_core::memory::brief(v, &room).await.map_err(err)
+    meshbot_core::memory::brief(v, &room).await.map_err(err)
 }
 
 /// Search memory across every product (threads, best first).
 #[tauri::command]
 async fn memory_search(state: State<'_, AppState>, query: String) -> Result<Value, String> {
-    Ok(json!(agentmux_core::memory::search(&state.core.vault, &query, &agentmux_core::memory::Scope::All, 10).await.map_err(err)?))
+    Ok(json!(meshbot_core::memory::search(&state.core.vault, &query, &meshbot_core::memory::Scope::All, 10).await.map_err(err)?))
 }
 
 /// Full wake -> reply round trip against one provider, in a scratch room.
@@ -1022,7 +1022,7 @@ fn merge_rooms(state: State<'_, AppState>, from: String, into: String) -> Result
 /// Signing in needs the user's browser, so AgentMux only starts it; returns what to do next.
 #[tauri::command]
 fn open_login(agent: String) -> Result<String, String> {
-    let (bin, args, next) = agentmux_core::wakers::login_command(&agent).ok_or_else(|| format!("AgentMux doesn't know how to sign @{agent} in; sign in to its CLI in Terminal."))?;
+    let (bin, args, next) = meshbot_core::wakers::login_command(&agent).ok_or_else(|| format!("AgentMux doesn't know how to sign @{agent} in; sign in to its CLI in Terminal."))?;
     let sh = |x: &str| format!("'{}'", x.replace('\'', "'\\''"));
     let line = std::iter::once(sh(&bin.to_string_lossy())).chain(args.iter().map(|a| sh(a))).collect::<Vec<_>>().join(" ");
     let script = format!("tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell", line.replace('\\', "\\\\").replace('"', "\\\""));
@@ -1123,7 +1123,7 @@ async fn mcp_rpc(state: State<'_, AppState>, request: Value, cwd: Option<String>
 #[tauri::command]
 async fn rpc_invoke(state: State<'_, AppState>, cmd: String, args: Value) -> Result<Value, String> {
     let d = state.daemon.lock().unwrap().clone();
-    agentmux_core::rpc::dispatch(&state.core, Some(&state.gateway), &d, &cmd, args).await
+    meshbot_core::rpc::dispatch(&state.core, Some(&state.gateway), &d, &cmd, args).await
 }
 
 fn bot(agent: Option<String>) -> String {
@@ -1174,10 +1174,10 @@ async fn grok_webhook_test(state: State<'_, AppState>, agent: Option<String>) ->
 
 #[tauri::command]
 fn open_isolated_login(state: State<'_, AppState>, profile_id: String) -> Result<String, String> {
-    let (bin, args, next) = agentmux_core::wakers::login_command(&profile_id)
+    let (bin, args, next) = meshbot_core::wakers::login_command(&profile_id)
         .ok_or_else(|| format!("AgentMux doesn't have a CLI login command for @{profile_id}."))?;
     let sh = |x: &str| format!("'{}'", x.replace('\'', "'\\''"));
-    let penv = agentmux_core::auth::profile_env(&state.core.vault, &profile_id);
+    let penv = meshbot_core::auth::profile_env(&state.core.vault, &profile_id);
     let env_prefix = penv
         .iter()
         .filter(|(k, _)| matches!(k.as_str(), "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "GEMINI_CLI_HOME" | "CURSOR_CONFIG_DIR" | "HERMES_HOME"))
@@ -1214,10 +1214,10 @@ fn add_profile(state: State<'_, AppState>, family: String, name: String, connect
 #[tauri::command]
 async fn remove_profile(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let (vault, gw, core) = (state.core.vault.clone(), state.gateway.clone(), state.core.clone());
-    let is_remote = agentmux_core::providers::remote_access(&id);
+    let is_remote = meshbot_core::providers::remote_access(&id);
     tauri::async_runtime::spawn_blocking(move || {
         let removed = vault.remove_profile(&id).map_err(err)?;
-        let _ = agentmux_core::auth::clear_profile_auth(&vault, &id);
+        let _ = meshbot_core::auth::clear_profile_auth(&vault, &id);
         if is_remote {
             let _ = webhook::forget(&vault, &id, &removed);
             let _ = gw.forget(&id, &removed);
@@ -1235,21 +1235,21 @@ async fn remove_profile(state: State<'_, AppState>, id: String) -> Result<(), St
 
 #[tauri::command]
 fn set_family_connection(state: State<'_, AppState>, family: String, method: String) -> Result<(), String> {
-    agentmux_core::providers::set_family_connection_method(&state.core.vault, &family, &method).map_err(err)?;
+    meshbot_core::providers::set_family_connection_method(&state.core.vault, &family, &method).map_err(err)?;
     state.core.emit("provider_connected", json!({"id": family}));
     Ok(())
 }
 
 #[tauri::command]
 fn set_family_multi_profile(state: State<'_, AppState>, family: String, on: bool) -> Result<(), String> {
-    agentmux_core::providers::set_family_multi_profile(&state.core.vault, &family, on).map_err(err)?;
+    meshbot_core::providers::set_family_multi_profile(&state.core.vault, &family, on).map_err(err)?;
     state.core.emit("provider_connected", json!({"id": family}));
     Ok(())
 }
 
 #[tauri::command]
 fn get_profile_auth(state: State<'_, AppState>, profile_id: String) -> Result<Value, String> {
-    agentmux_core::auth::auth_status(&state.core.vault, &profile_id).map_err(err)
+    meshbot_core::auth::auth_status(&state.core.vault, &profile_id).map_err(err)
 }
 
 #[tauri::command]
@@ -1261,7 +1261,7 @@ fn configure_oauth_client(
     client_id: String,
     scopes: Option<String>,
 ) -> Result<Value, String> {
-    agentmux_core::auth::configure_oauth_client(
+    meshbot_core::auth::configure_oauth_client(
         &state.core.vault,
         &family,
         auth_url.as_deref(),
@@ -1274,7 +1274,7 @@ fn configure_oauth_client(
 
 #[tauri::command]
 async fn start_profile_oauth(state: State<'_, AppState>, profile_id: String, open_browser: Option<bool>) -> Result<Value, String> {
-    agentmux_core::auth::start_pkce_flow(&state.core, &profile_id, open_browser.unwrap_or(true))
+    meshbot_core::auth::start_pkce_flow(&state.core, &profile_id, open_browser.unwrap_or(true))
         .await
         .map_err(err)
 }
@@ -1288,7 +1288,7 @@ fn save_profile_token(
     expires_at: Option<String>,
     account_label: Option<String>,
 ) -> Result<Value, String> {
-    let res = agentmux_core::auth::save_oauth_token(
+    let res = meshbot_core::auth::save_oauth_token(
         &state.core.vault,
         &profile_id,
         &access_token,
@@ -1308,7 +1308,7 @@ fn save_profile_api_key(
     api_key: String,
     base_url: Option<String>,
 ) -> Result<Value, String> {
-    let res = agentmux_core::auth::save_api_key(
+    let res = meshbot_core::auth::save_api_key(
         &state.core.vault,
         &profile_id,
         &api_key,
@@ -1321,7 +1321,7 @@ fn save_profile_api_key(
 
 #[tauri::command]
 fn clear_profile_auth(state: State<'_, AppState>, profile_id: String) -> Result<Value, String> {
-    let res = agentmux_core::auth::clear_profile_auth(&state.core.vault, &profile_id).map_err(err)?;
+    let res = meshbot_core::auth::clear_profile_auth(&state.core.vault, &profile_id).map_err(err)?;
     state.core.emit("provider_connected", json!({"id": profile_id}));
     Ok(res)
 }
@@ -1475,7 +1475,7 @@ async fn tunnel_keep_temporary(state: State<'_, AppState>) -> Result<Value, Stri
 /// Who holds the HTTP port when this app couldn't bind it.
 #[tauri::command]
 async fn gateway_port_holder() -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(|| json!(agentmux_core::gateway::port_holder())).await.map_err(err)
+    tauri::async_runtime::spawn_blocking(|| json!(meshbot_core::gateway::port_holder())).await.map_err(err)
 }
 
 /// Stop the other AgentMux process holding the HTTP port (refuses anything that isn't AgentMux).
@@ -1817,10 +1817,10 @@ pub fn run() {
             // 24/7 Routine scheduler (runs in Desktop only while embedded daemon owns the socket).
             let core5 = core.clone();
             let status5 = status.clone();
-            tauri::async_runtime::spawn(agentmux_core::routines::scheduler_loop(core5, move || {
+            tauri::async_runtime::spawn(meshbot_core::routines::scheduler_loop(core5, move || {
                 status5.lock().unwrap().as_str() == "embedded"
             }));
-            tauri::async_runtime::spawn(agentmux_core::browser::idle_reaper_loop(core.clone()));
+            tauri::async_runtime::spawn(meshbot_core::browser::idle_reaper_loop(core.clone()));
 
             // Automatic sync: about 2 minutes after launch, then every 15 minutes, only when switched on.
             let core3 = core.clone();
@@ -1997,7 +1997,7 @@ pub fn run() {
         .expect("error while building AgentMux")
         .run(|_app, ev| {
             if let tauri::RunEvent::Exit = ev {
-                agentmux_core::local_router::shutdown();
+                meshbot_core::local_router::shutdown();
             }
         });
 }

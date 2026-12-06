@@ -109,8 +109,8 @@ function MessageRow({
   onSubmitUiAction?: SubmitUiActionFn;
   onUiStateChanged?: () => void;
 }) {
-  const system = m.sender === "agentmux";
-  // AgentMux's own lines are either a failed answer or a notice (rename, merge, guard).
+  const system = m.sender === "meshbot" || m.sender === "agentmux";
+  // MeshBot's own lines are either a failed answer or a notice (rename, merge, guard).
   const failed =
     system && /could not answer|has not answered|wake failed/.test(m.text);
   const name =
@@ -231,10 +231,10 @@ export default function App() {
   const [webLoginErr, setWebLoginErr] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
-  const [appVer, setAppVer] = useState<string>("1.2.0");
+  const [appVer, setAppVer] = useState<string>("1.2.1");
 
   const [ov, setOv] = useState<Overview | null>(null);
-  // Whether AgentMux is registered in each agent's config. Shells out, so: on load, every minute, and after Connect changes.
+  // Whether MeshBot is registered in each agent's config. Shells out, so: on load, every minute, and after Connect changes.
   const [detect, setDetect] = useState<Record<string, Detect>>({});
   const [health, setHealth] = useState<Record<string, ProviderHealth>>({});
   const [usageByAgent, setUsageByAgent] = useState<Record<string, ProviderUsage>>({});
@@ -423,12 +423,12 @@ export default function App() {
   useEffect(() => {
     if (webAuthed !== "authed") return;
     refresh();
-    // Events only come from this process. Agents connected to another AgentMux process (an
+    // Events only come from this process. Agents connected to another MeshBot process (an
     // "external" daemon) or another synced Mac write straight to the vault, so poll the open session too.
     const t = setInterval(() => {
       refresh();
       loadMessages();
-      // "Working on…" follows the vault, so questions answered by another AgentMux process clear.
+      // "Working on…" follows the vault, so questions answered by another MeshBot process clear.
       api
         .openTickets()
         .then((open) =>
@@ -734,7 +734,7 @@ export default function App() {
             {webLoginBusy ? "Verifying…" : "Sign In to Node"}
           </button>
           <div className="text-[10.5px] leading-relaxed text-zinc-500">
-            Run <code className="rounded bg-white/10 px-1">agentmux web-token</code> on your VPS or check Settings → Public Access on desktop. Remote bot MCP tokens cannot unlock this UI.
+            Run <code className="rounded bg-white/10 px-1">meshbot web-token</code> on your VPS or check Settings → Public Access on desktop. Remote bot MCP tokens cannot unlock this UI.
           </div>
         </form>
       </div>
@@ -1568,7 +1568,7 @@ export default function App() {
               <p className="mt-3 text-sm leading-relaxed text-zinc-400">
                 Connect Cursor, Claude Code, ChatGPT and Grok, then let them ask
                 each other. Everything stays in{" "}
-                <span className="font-mono text-zinc-300">~/.agentmux</span>.
+                <span className="font-mono text-zinc-300">~/.meshbot</span>.
               </p>
               <div className="mt-6 flex justify-center gap-2">
                 <button
@@ -1674,11 +1674,11 @@ export default function App() {
                   }) => {
                     if (!room) throw new Error("No active room");
                     const targetAgent =
-                      message.sender !== "user" && message.sender !== "agentmux"
+                      message.sender !== "user" && message.sender !== "meshbot" && message.sender !== "agentmux"
                         ? message.sender
                         : to;
                     const payload = JSON.stringify(formState ?? {}, null, 2);
-                    const promptText = `[Approved via AgentMux OpenUI]\nAction: ${actionName}\nSummary: ${summary}\nEdited values:\n\`\`\`json\n${payload}\n\`\`\`\nExecute this approved action now using these exact edited values and confirm the result.`;
+                    const promptText = `[Approved via MeshBot OpenUI]\nAction: ${actionName}\nSummary: ${summary}\nEdited values:\n\`\`\`json\n${payload}\n\`\`\`\nExecute this approved action now using these exact edited values and confirm the result.`;
                     const tid = await api.send(
                       room.id,
                       sessionId,
@@ -2045,7 +2045,7 @@ export default function App() {
                         <div className="mt-1 text-[10px] text-zinc-600">
                           by{" "}
                           {memo.engine === "outline"
-                            ? "AgentMux (outline; turn on a writer in Settings → Engines)"
+                            ? "MeshBot (outline; turn on a writer in Settings → Engines)"
                             : memo.engine}
                         </div>
                       )}
@@ -2129,13 +2129,13 @@ export default function App() {
                     api.setContext(room.id, "notes", notes).then(refresh)
                   }
                   rows={6}
-                  placeholder="Notes every agent in this room can read (mux_read_context)"
+                  placeholder="Notes every agent in this room can read (mesh_read_context)"
                   className="w-full select-text resize-none rounded-md border border-white/10 bg-black/40 p-2.5 font-mono text-[11px] outline-none focus:border-white/30"
                 />
                 <div className="mt-3 text-[11px] leading-relaxed text-zinc-600">
                   Terminal output comes from{" "}
-                  <span className="font-mono">agentmux run -- &lt;cmd&gt;</span>{" "}
-                  or an agent calling mux_publish_context.
+                  <span className="font-mono">meshbot run -- &lt;cmd&gt;</span>{" "}
+                  or an agent calling mesh_publish_context.
                 </div>
               </div>
             ) : (

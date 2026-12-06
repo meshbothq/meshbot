@@ -217,7 +217,7 @@ export default function SettingsModal({
                 <Row k="Vault" v={ov.home} />
                 <Row
                   k="Shim command"
-                  v={`${ov.home}/bin/agentmux mcp --agent <id>`}
+                  v={`${ov.home}/bin/meshbot mcp --agent <id>`}
                 />
                 <Row
                   k="HTTP gateway"
@@ -268,7 +268,7 @@ export default function SettingsModal({
                 Claude and Anthropic are trademarks of their respective owners.
                 Their logos are shown only to identify each provider (marks via
                 LobeHub Icons, MIT); Claude Code is shown in Anthropic&apos;s
-                colour without its logo. AgentMux is an independent open-source
+                colour without its logo. MeshBot is an independent open-source
                 project and is not affiliated with or endorsed by any of them.
               </div>
             </div>

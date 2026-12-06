@@ -198,7 +198,7 @@ export function providerOf(id: string): CatalogEntry | undefined {
 }
 
 /**
- * One provider's real state, shared by the sidebar and the Connect screen: is AgentMux registered
+ * One provider's real state, shared by the sidebar and the Connect screen: is MeshBot registered
  * in the agent's config (from detection), and has the agent connected over MCP since.
  * Without detection yet, falls back to the handshake alone.
  */
@@ -548,7 +548,7 @@ export interface GrokWebhook {
 }
 export type TunnelProvider = "cloudflared" | "ngrok";
 export interface Gateway {
-  /** Served by another AgentMux process (the login service) that owns the port; this app relays to it. */
+  /** Served by another MeshBot process (the login service) that owns the port; this app relays to it. */
   remote?: boolean;
   /** A permanent tunnel host that was configured and has since been cleared (null when fine). */
   lostPermanent?: string | null;

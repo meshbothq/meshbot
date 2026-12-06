@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 V="${1:?usage: scripts/release-local.sh X.Y.Z [--no-publish]}"
 PUBLISH=1; [ "${2:-}" = "--no-publish" ] && PUBLISH=0
-REPO="agentmuxhq/agentmux-mcp"
+REPO="meshbothq/meshbot"
 KEY="$HOME/.tauri/agentmux-updater.key"; PASS="$HOME/.tauri/agentmux-updater.pass"
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 1.2.3"; exit 1; }
 [ -f "$KEY" ] && [ -f "$PASS" ] || { echo "updater key not found in ~/.tauri (agentmux-updater.key / .pass)"; exit 1; }
@@ -23,7 +23,7 @@ fi
 
 # 1. Version bump (a no-op when the files already say $V).
 sed -i '' -E "s/^(  \"version\": )\"[^\"]+\"/\1\"$V\"/" src-tauri/tauri.conf.json package.json
-sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$V\"/" src-tauri/Cargo.toml crates/agentmux-cli/Cargo.toml
+sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$V\"/" src-tauri/Cargo.toml crates/meshbot-cli/Cargo.toml
 cargo update -w >/dev/null 2>&1 || true
 if [ -n "$(git status --porcelain)" ]; then git commit -qam "Release v$V"; fi
 
@@ -36,15 +36,15 @@ for T in aarch64-apple-darwin x86_64-apple-darwin; do
   echo "==> building $T"
   bun tauri build --target "$T" >/dev/null
   B="target/$T/release/bundle"
-  cp "$B/dmg/AgentMux_${V}_${A}.dmg" "$OUT/"
-  cp "$B/macos/AgentMux.app.tar.gz" "$OUT/AgentMux_${V}_${A}.app.tar.gz"
-  cp "$B/macos/AgentMux.app.tar.gz.sig" "$OUT/AgentMux_${V}_${A}.app.tar.gz.sig"
+  cp "$B/dmg/MeshBot_${V}_${A}.dmg" "$OUT/"
+  cp "$B/macos/MeshBot.app.tar.gz" "$OUT/MeshBot_${V}_${A}.app.tar.gz"
+  cp "$B/macos/MeshBot.app.tar.gz.sig" "$OUT/MeshBot_${V}_${A}.app.tar.gz.sig"
   echo "$P $A" >> "$OUT/.platforms"
 done
 
 # 3. Updater manifest.
 NOTES_FILE="release-notes/$V.md"
-if [ -f "$NOTES_FILE" ]; then NOTES="$(cat "$NOTES_FILE")"; else NOTES="AgentMux v$V"; fi
+if [ -f "$NOTES_FILE" ]; then NOTES="$(cat "$NOTES_FILE")"; else NOTES="MeshBot v$V"; fi
 export V OUT REPO NOTES
 python3 - <<'PY'
 import json, os, datetime
@@ -53,7 +53,7 @@ platforms = {}
 for line in open(f"{out}/.platforms").read().split("\n"):
     if not line: continue
     p, a = line.split()
-    name = f"AgentMux_{v}_{a}.app.tar.gz"
+    name = f"MeshBot_{v}_{a}.app.tar.gz"
     platforms[p] = {
         "signature": open(f"{out}/{name}.sig").read().strip(),
         "url": f"https://github.com/{repo}/releases/download/v{v}/{name}",
@@ -69,6 +69,6 @@ echo "==> built:"; ls -1 "$OUT"
 # 4. Tag, push and publish.
 git tag "v$V"
 git push origin main "v$V"
-INSTALL_NOTE=$'\n\n---\nUnsigned macOS build. On first launch macOS will block it: open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/AgentMux.app`.\nPick `aarch64` for Apple Silicon (M1 and later) or `x64` for Intel Macs.'
-gh release create "v$V" "$OUT"/* --repo "$REPO" --title "AgentMux v$V" --notes "$NOTES$INSTALL_NOTE"
+INSTALL_NOTE=$'\n\n---\nUnsigned macOS build. On first launch macOS will block it: open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MeshBot.app`.\nPick `aarch64` for Apple Silicon (M1 and later) or `x64` for Intel Macs.'
+gh release create "v$V" "$OUT"/* --repo "$REPO" --title "MeshBot v$V" --notes "$NOTES$INSTALL_NOTE"
 echo "Published: https://github.com/$REPO/releases/tag/v$V"

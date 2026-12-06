@@ -71,7 +71,7 @@ export default function SyncPanel() {
         Back up your rooms, sessions and setup to a{" "}
         <b className="text-zinc-200">private git repo you own</b> (GitHub,
         GitLab or any git remote), and restore them on another Mac. It's free,
-        and AgentMux never sees your data: it uses your own git login.
+        and MeshBot never sees your data: it uses your own git login.
       </div>
 
       {!st.gitInstalled && (
@@ -170,7 +170,7 @@ export default function SyncPanel() {
           </div>
           {st.visibility === "unverified" && (
             <div className="text-amber-300/80">
-              AgentMux could only check GitHub and GitLab repos. Make sure this
+              MeshBot could only check GitHub and GitLab repos. Make sure this
               one is private.
             </div>
           )}
@@ -223,7 +223,7 @@ export default function SyncPanel() {
                     title: "Stop syncing?",
                     confirm: "Disconnect",
                     message:
-                      "Your data stays on this Mac and in the repo; AgentMux just forgets the repo address.",
+                      "Your data stays on this Mac and in the repo; MeshBot just forgets the repo address.",
                   }))
                 )
                   return;
@@ -259,7 +259,7 @@ export default function SyncPanel() {
         </div>
         <div className="font-semibold text-zinc-300">On a new Mac</div>
         <div>
-          Install AgentMux, open Settings → Sync, enter the same repo and press
+          Install MeshBot, open Settings → Sync, enter the same repo and press
           Connect and sync. Rooms and history come back; reconnect your bots'
           tokens and webhooks.
         </div>

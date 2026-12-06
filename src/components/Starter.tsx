@@ -66,7 +66,7 @@ export default function Starter({
   const q = question.trim() || `what's the status of ${room.title}?`;
   const to = agentMeta(target);
   const other = pool.find((id) => id !== from && id !== target);
-  const base = `Use the agentmux tool mux_ask_peer with room "${room.id}" to ask ${target}: "${q}"`;
+  const base = `Use the agentmux tool mesh_ask_peer with room "${room.id}" to ask ${target}: "${q}"`;
   const thenWho = third || other;
 
   return (
@@ -75,8 +75,8 @@ export default function Starter({
         Start the conversation
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-        Agents don't connect to each other. Each one talks to AgentMux, and
-        AgentMux wakes the one being asked and brings the answer back. Pick who
+        Agents don't connect to each other. Each one talks to MeshBot, and
+        MeshBot wakes the one being asked and brings the answer back. Pick who
         asks whom, then paste the prompt into that app's chat.
       </p>
 
@@ -143,11 +143,11 @@ export default function Starter({
         )}
         <CopyBlock
           label="For agents that can't be woken (inbox only): paste into their chat"
-          text="Check your AgentMux inbox with mux_inbox and answer anything waiting using mux_reply."
+          text="Check your MeshBot inbox with mesh_inbox and answer anything waiting using mesh_reply."
         />
         <CopyBlock
           label="See who you can reach"
-          text="Use the agentmux tool mux_contacts and tell me who is connected."
+          text="Use the agentmux tool mesh_contacts and tell me who is connected."
         />
         {pool.length > 2 && (
           <div className="flex items-center gap-2 text-xs">

@@ -339,7 +339,7 @@ export default function MemoryPanel({
             icon: Brain,
             label: "L3 · Self-Memory",
             val: memSt?.counts.agentMemories ?? 0,
-            sub: "via mux_remember",
+            sub: "via mesh_remember",
           },
           {
             icon: Layers,
@@ -408,7 +408,7 @@ export default function MemoryPanel({
             </div>
             <div className="text-[11px] text-zinc-500">
               Includes each agent&apos;s saved rules & preferences (from{" "}
-              <span className="font-mono">mux_remember</span>) in its brief
+              <span className="font-mono">mesh_remember</span>) in its brief
               prefix.
             </div>
           </div>
@@ -529,7 +529,7 @@ export default function MemoryPanel({
         {memories.length === 0 ? (
           <div className="text-[11px] text-zinc-500">
             No saved agent self-memories yet. Agents write these via{" "}
-            <span className="font-mono">mux_remember</span>.
+            <span className="font-mono">mesh_remember</span>.
           </div>
         ) : (
           <div className="max-h-40 space-y-1 overflow-y-auto">
@@ -669,7 +669,7 @@ export default function MemoryPanel({
           </summary>
           <div className="mt-3 space-y-3">
             <div className="text-[11px] text-zinc-500">
-              AgentMux&apos;s deterministic outline + fact extractor works
+              MeshBot&apos;s deterministic outline + fact extractor works
               offline at zero token cost. Optionally delegate prose summaries
               to one of your connected CLI subscriptions (or local Ollama /
               OpenAI-compatible endpoint).

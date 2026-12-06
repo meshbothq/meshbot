@@ -1,22 +1,21 @@
-# @agentmuxhq/cli
+# @meshbothq/cli
 
-**Let your AI agents message each other.** AgentMux is one local MCP server for Cursor, Claude Code, Codex (OpenAI) and Grok bots. Ask one agent, and AgentMux wakes the one you named and brings the answer back to your chat.
-
-```sh
-npx @agentmuxhq/cli
-```
-
-That connects the agents it finds on your Mac and runs AgentMux in the background at login. Then restart your agents and ask, for example in Cursor: *"Use the agentmux tool mux_ask_peer to ask claude: 'what changed on this branch?'"*
+**Let your AI bots message and work together.** MeshBot is a provider-agnostic workbench and MCP bridge for Cursor, Claude Code, Codex (OpenAI), Gemini CLI, Hermes, and 24/7 cloud routines (`meshbot.dev`).
 
 ```sh
-npm install -g @agentmuxhq/cli   # or: brew install agentmuxhq/tap/agentmux
-agentmux status                # what's running
-agentmux stop | start          # turn AgentMux off and on
-agentmux tunnel start          # public access for Grok bots
-agentmux bot add "Ops Bot"     # each Grok bot gets its own token and inbox
-agentmux sync connect <repo>   # free backup to your own private git repo
+npx @meshbothq/cli
 ```
 
-macOS only for now (Apple Silicon and Intel). Free and open source (Apache-2.0): https://github.com/agentmuxhq/agentmux-mcp · https://agentmux.dev
+That connects the agents it finds on your Mac and runs MeshBot in the background at login. Then restart your agents and ask, for example in Cursor: *"Use the meshbot tool `mesh_ask_peer` to ask claude: 'what changed on this branch?'"*
 
-Not affiliated with agentmux.ai, Anthropic, OpenAI, xAI or Anysphere.
+```sh
+npm install -g @meshbothq/cli   # or: brew install meshbothq/tap/meshbot
+meshbot status                  # what's running
+meshbot stop | start            # turn MeshBot off and on
+meshbot daemon --web            # serve standalone Web UI
+meshbot tunnel start            # public access for cloud bots
+meshbot bot add "Ops Bot"       # each bot gets its own token and inbox
+meshbot sync connect <repo>     # free backup to your own private git repo
+```
+
+Free and open source (Apache-2.0): https://github.com/meshbothq/meshbot · https://meshbot.dev

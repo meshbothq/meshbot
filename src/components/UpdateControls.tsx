@@ -96,7 +96,7 @@ export function UpdateRow() {
         <button
           onClick={install}
           disabled={installing}
-          title={`Downloads the signed update for ${found.version}, installs it and restarts AgentMux. Your rooms, sessions and settings stay as they are, and a backup of your vault is saved first.${found.notes ? `\n\n${found.notes}` : ""}`}
+          title={`Downloads the signed update for ${found.version}, installs it and restarts MeshBot. Your rooms, sessions and settings stay as they are, and a backup of your vault is saved first.${found.notes ? `\n\n${found.notes}` : ""}`}
           className="flex w-full items-center gap-2 rounded-md bg-emerald-500/15 px-3 py-2 text-left font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-80"
         >
           <span className="relative flex h-2 w-2">
@@ -221,7 +221,7 @@ export function UpdateSettings() {
           Check for updates automatically
           <span className="mt-0.5 block text-[11px] text-zinc-600">
             Contacts github.com/agentmuxhq/agentmux-mcp/releases on launch and
-            every 6 hours. It is the only call AgentMux makes on its own.
+            every 6 hours. It is the only call MeshBot makes on its own.
           </span>
         </span>
       </label>

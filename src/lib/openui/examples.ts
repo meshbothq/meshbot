@@ -13,7 +13,7 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "02 · Gmail Draft (Customer Support Follow-up)",
     intro: "Second email draft demonstrating customized action labels:",
-    ui: `root = EmailDraft("founder@acme.dev", "Re: Custom Webhook Setup on AgentMux", "Hello!\\n\\nYour webhook key is saved securely in the macOS Keychain and verified over mux.agentmux.dev.\\n\\nLet us know if you need another bot profile.", "support@agentmux.dev", null, null, "Resend via Senior Bot", "Approve & Send", "Cancel Draft")`,
+    ui: `root = EmailDraft("founder@acme.dev", "Re: Custom Webhook Setup on MeshBot", "Hello!\\n\\nYour webhook key is saved securely in the macOS Keychain and verified over mux.meshbot.dev.\\n\\nLet us know if you need another bot profile.", "support@meshbot.dev", null, null, "Resend via Senior Bot", "Approve & Send", "Cancel Draft")`,
   },
   {
     title: "03 · High-Risk Production Deploy Approval",
@@ -48,7 +48,7 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "09 · Executive KPI + Bar Chart Dashboard",
     intro: "Composite Stack combining CardHeader, MetricGrid, and BarChart:",
-    ui: `root = Stack([hdr, kpis, chart], "vertical", "md")\nhdr = CardHeader("AgentMux Throughput", "Cross-agent collaboration metrics (last 7 days)", "live")\nkpis = MetricGrid([Metric("Answered", "135", "+24%", "green"), Metric("Cache Hit", "78%", "+9%", "sky"), Metric("Avg Latency", "1.4s", "-0.4s", "green")], 3)\nchart = BarChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [{name: "Answers", data: [21, 28, 24, 34, 28]}], "Daily Cross-Agent Replies")`,
+    ui: `root = Stack([hdr, kpis, chart], "vertical", "md")\nhdr = CardHeader("MeshBot Throughput", "Cross-agent collaboration metrics (last 7 days)", "live")\nkpis = MetricGrid([Metric("Answered", "135", "+24%", "green"), Metric("Cache Hit", "78%", "+9%", "sky"), Metric("Avg Latency", "1.4s", "-0.4s", "green")], 3)\nchart = BarChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [{name: "Answers", data: [21, 28, 24, 34, 28]}], "Daily Cross-Agent Replies")`,
   },
   {
     title: "10 · Card + KPI + Line Chart Summary",
@@ -78,7 +78,7 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "15 · Accordion Runbook & Copyable Diagnostics",
     intro: "Collapsible Accordion sections with embedded CodeSnippet:",
-    ui: `root = Accordion([AccordionItem("step1", "1. Verify Gemini Read-Only Policy", [TextContent("Headless Gemini runs enforce write denial while keeping AgentMux MCP tools enabled.", "sm"), CodeSnippet("gemini -p \"...\" --approval-mode default --policy ~/.agentmux/policies/gemini-readonly.toml", "bash")], true), AccordionItem("step2", "2. Run OpenUI E2E Suite", [CodeSnippet("bun run test:e2e:openui", "bash")], false)])`,
+    ui: `root = Accordion([AccordionItem("step1", "1. Verify Gemini Read-Only Policy", [TextContent("Headless Gemini runs enforce write denial while keeping MeshBot MCP tools enabled.", "sm"), CodeSnippet("gemini -p \"...\" --approval-mode default --policy ~/.meshbot/policies/gemini-readonly.toml", "bash")], true), AccordionItem("step2", "2. Run OpenUI E2E Suite", [CodeSnippet("bun run test:e2e:openui", "bash")], false)])`,
   },
   {
     title: "16 · Accordion Provider Quota Endpoints",
@@ -128,7 +128,7 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "25 · Key-Value Environment Inspector",
     intro: "Structured runtime configuration card:",
-    ui: `root = Card([KeyValueList([KeyValue("Runtime", "Tauri v2 + React 19"), KeyValue("Database", "~/.agentmux/vault.db (SQLite + FTS5)"), KeyValue("Secrets", "macOS Keychain (dev.agentmux)"), KeyValue("Generative UI", "@openuidev/react-lang@1.2.0")])], "Runtime Stack", null, "default")`,
+    ui: `root = Card([KeyValueList([KeyValue("Runtime", "Tauri v2 + React 19"), KeyValue("Database", "~/.meshbot/vault.db (SQLite + FTS5)"), KeyValue("Secrets", "macOS Keychain (dev.agentmux)"), KeyValue("Generative UI", "@openuidev/react-lang@1.2.0")])], "Runtime Stack", null, "default")`,
   },
   {
     title: "26 · Callout Severity Gallery",
@@ -138,7 +138,7 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "27 · Code Snippet Card with Copy Button",
     intro: "CodeSnippet paired with an explicit CopyText action button:",
-    ui: `root = Card([CodeSnippet("root = EmailDraft('to@x.com', 'Subject', 'Body')", "openui-lang"), Buttons([Button("Copy Example", @CopyText("root = EmailDraft('to@x.com', 'Subject', 'Body')"), "secondary")])], "Quick OpenUI Snippet", "Ready for mux_reply", "subtle")`,
+    ui: `root = Card([CodeSnippet("root = EmailDraft('to@x.com', 'Subject', 'Body')", "openui-lang"), Buttons([Button("Copy Example", @CopyText("root = EmailDraft('to@x.com', 'Subject', 'Body')"), "secondary")])], "Quick OpenUI Snippet", "Ready for mesh_reply", "subtle")`,
   },
   {
     title: "28 · Reactive @Set & @Reset Playground",
@@ -148,41 +148,41 @@ export const OPENUI_SHOWCASE_EXAMPLES: OpenUIExample[] = [
   {
     title: "29 · Live Query: System Status (Rust Backend)",
     intro: "Fetches real live counts directly from Tauri `get_system_status` via OpenUI `Query()`:",
-    ui: `sys = Query("mux_system_status", {}, {counts: {rooms: 0, threads: 0, messages: 0, openTickets: 0}})\nroot = Card([CardHeader("Live Vault Telemetry", "Populated directly via Query(mux_system_status)", "live"), MetricGrid([Metric("Rooms", sys.counts.rooms), Metric("Threads", sys.counts.threads), Metric("Messages", sys.counts.messages), Metric("Open Tickets", sys.counts.openTickets)], 4)], null, null, "accent")`,
+    ui: `sys = Query("mesh_system_status", {}, {counts: {rooms: 0, threads: 0, messages: 0, openTickets: 0}})\nroot = Card([CardHeader("Live Vault Telemetry", "Populated directly via Query(mesh_system_status)", "live"), MetricGrid([Metric("Rooms", sys.counts.rooms), Metric("Threads", sys.counts.threads), Metric("Messages", sys.counts.messages), Metric("Open Tickets", sys.counts.openTickets)], 4)], null, null, "accent")`,
   },
   {
     title: "30 · Live Query: Provider Health Refresh",
-    intro: "Queries `mux_ping` directly from the local Rust backend:",
-    ui: `health = Query("mux_ping", {refresh: false}, [])\nroot = Card([CardHeader("Live Provider Health Probe", "Queried from local Rust cache", "Query"), Table([Col("Agent", health.agent), Col("Status", health.status), Col("Latency ms", health.latencyMs)])], null, null, "subtle")`,
+    intro: "Queries `mesh_ping` directly from the local Rust backend:",
+    ui: `health = Query("mesh_ping", {refresh: false}, [])\nroot = Card([CardHeader("Live Provider Health Probe", "Queried from local Rust cache", "Query"), Table([Col("Agent", health.agent), Col("Status", health.status), Col("Latency ms", health.latencyMs)])], null, null, "subtle")`,
   },
   {
     title: "31 · Live Query: Provider Quotas & Local Runs",
-    intro: "Queries `mux_usage` directly from the local Rust backend:",
-    ui: `usage = Query("mux_usage", {refresh: false}, [])\nroot = Card([CardHeader("Provider Telemetry Snapshot", "Queried via toolProvider(mux_usage)", "Query"), Table([Col("Agent", usage.agent), Col("Plan", usage.planType), Col("Runs 30d", usage.local.runs30d)])], null, null, "default")`,
+    intro: "Queries `mesh_usage` directly from the local Rust backend:",
+    ui: `usage = Query("mesh_usage", {refresh: false}, [])\nroot = Card([CardHeader("Provider Telemetry Snapshot", "Queried via toolProvider(mesh_usage)", "Query"), Table([Col("Agent", usage.agent), Col("Plan", usage.planType), Col("Runs 30d", usage.local.runs30d)])], null, null, "default")`,
   },
   {
     title: "32 · Worktree Diff & Plan Review Card",
-    intro: "Combines live `Query(mux_thread_diff)` with a `Mutation(mux_approve_thread)` gate:",
-    ui: `diff = Query("mux_thread_diff", {}, {totalFiles: 0, files: []})\napproveMut = Mutation("mux_approve_thread", {action: "approve", useWorktree: true})\nroot = Card([CardHeader("Worktree Diff Gate", "Live diff count + direct local mutation", "git"), KeyValueList([KeyValue("Changed Files", diff.totalFiles)]), Buttons([Button("Approve Worktree", Action([@Run(approveMut), @Run(diff)]), "primary"), Button("Revise in Thread", @ToAssistant("Please revise the plan before executing"), "secondary")])])`,
+    intro: "Combines live `Query(mesh_thread_diff)` with a `Mutation(mesh_approve_thread)` gate:",
+    ui: `diff = Query("mesh_thread_diff", {}, {totalFiles: 0, files: []})\napproveMut = Mutation("mesh_approve_thread", {action: "approve", useWorktree: true})\nroot = Card([CardHeader("Worktree Diff Gate", "Live diff count + direct local mutation", "git"), KeyValueList([KeyValue("Changed Files", diff.totalFiles)]), Buttons([Button("Approve Worktree", Action([@Run(approveMut), @Run(diff)]), "primary"), Button("Revise in Thread", @ToAssistant("Please revise the plan before executing"), "secondary")])])`,
   },
   {
     title: "33 · 2x2 Architecture Cards Grid",
-    intro: "4-card Grid summarizing AgentMux milestones:",
+    intro: "4-card Grid summarizing MeshBot milestones:",
     ui: `root = Grid([Card([TextContent("Bounded 4KB cold brief & 1.5KB warm delta with cursor watermarks.", "sm")], "M1 · Context & Delta", null, "subtle"), Card([TextContent("Topic routing + pending choice persistence across restarts.", "sm")], "M2 · Smart Routing", null, "subtle"), Card([TextContent("Typed AGENTMUX-RESULT answers status checks without waking.", "sm")], "M3 · Status Loop", null, "subtle"), Card([TextContent("Native session resume + worktree diff hunk approval.", "sm")], "M4 · Resume & Diff", null, "subtle")], 2, "md")`,
   },
   {
     title: "34 · Mixed Text + Separator + BarChart + Table",
     intro: "Full report layout mixing narrative, divider, chart, and table:",
-    ui: `root = Stack([TextContent("End-of-day AgentMux benchmark across local and cloud providers.", "md"), Separator(), BarChart(["Cursor", "Codex", "Gemini", "Grok"], [{name: "Success %", data: [100, 100, 100, 92]}], "Success Rate (%)"), Table([Col("Model", ["composer-2", "gpt-5.4", "gemini-2.5-pro", "grok-4"]), Col("Mode", ["plan/exec", "read-only/write", "policy-ro", "webhook"]), Col("OpenUI Ready", [true, true, true, true])])], "vertical", "md")`,
+    ui: `root = Stack([TextContent("End-of-day MeshBot benchmark across local and cloud providers.", "md"), Separator(), BarChart(["Cursor", "Codex", "Gemini", "Grok"], [{name: "Success %", data: [100, 100, 100, 92]}], "Success Rate (%)"), Table([Col("Model", ["composer-2", "gpt-5.4", "gemini-2.5-pro", "grok-4"]), Col("Mode", ["plan/exec", "read-only/write", "policy-ro", "webhook"]), Col("OpenUI Ready", [true, true, true, true])])], "vertical", "md")`,
   },
   {
     title: "35 · Public Tunnel & URL Card (@OpenUrl)",
     intro: "Tunnel summary card with safe @OpenUrl action:",
-    ui: `root = Card([CardHeader("Cloudflare Tunnel Endpoint", "Exposes REMOTE_TOOLS over HTTPS", "online"), KeyValueList([KeyValue("Hostname", "mux.agentmux.dev"), KeyValue("Local Port", "127.0.0.1:4317"), KeyValue("Tools", "mux_whoami, mux_inbox, mux_reply, mux_ui_guide")]), Buttons([Button("Copy MCP URL", @OpenUrl("https://mux.agentmux.dev/mcp"), "secondary")])], null, null, "accent")`,
+    ui: `root = Card([CardHeader("Cloudflare Tunnel Endpoint", "Exposes REMOTE_TOOLS over HTTPS", "online"), KeyValueList([KeyValue("Hostname", "mux.meshbot.dev"), KeyValue("Local Port", "127.0.0.1:4317"), KeyValue("Tools", "mesh_whoami, mesh_inbox, mesh_reply, mesh_ui_guide")]), Buttons([Button("Copy MCP URL", @OpenUrl("https://mux.meshbot.dev/mcp"), "secondary")])], null, null, "accent")`,
   },
   {
     title: "36 · Release Announcement (Callout + Editable EmailDraft)",
     intro: "Final composite workflow: verification callout paired with an editable release email draft:",
-    ui: `root = Stack([Callout("success", "Ready to Announce v1.1.2", "Edit recipients or body below, then click Send Announcement to dispatch via Grok/Gmail."), EmailDraft("team@apito.io", "AgentMux v1.1.2 + OpenUI Generative UI Shipped", "Team,\\n\\nAgentMux now supports interactive OpenUI cards inline inside threads — including editable email drafts, approvals, charts, tables, and live vault queries.\\n\\nCheers,\\nFahim", "fahim@apito.io", "eng@udbhabon.com", null, "Gmail via AgentMux", "Send Announcement", "Discard")], "vertical", "md")`,
+    ui: `root = Stack([Callout("success", "Ready to Announce v1.1.2", "Edit recipients or body below, then click Send Announcement to dispatch via Grok/Gmail."), EmailDraft("team@apito.io", "MeshBot v1.1.2 + OpenUI Generative UI Shipped", "Team,\\n\\nMeshBot now supports interactive OpenUI cards inline inside threads — including editable email drafts, approvals, charts, tables, and live vault queries.\\n\\nCheers,\\nFahim", "fahim@apito.io", "eng@udbhabon.com", null, "Gmail via MeshBot", "Send Announcement", "Discard")], "vertical", "md")`,
   },
 ];

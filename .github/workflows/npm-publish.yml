@@ -1,6 +1,6 @@
 name: Publish to npm
 
-# Publishes @agentmuxhq/cli and its per-Mac binary packages from a GitHub release's CLI tarballs.
+# Publishes @meshbothq/cli and its per-Mac binary packages from a GitHub release's CLI tarballs.
 # Started by the release workflow; can also be run by hand for an existing release:
 #   gh workflow run npm-publish.yml -f version=0.2.4
 on:
@@ -33,15 +33,15 @@ jobs:
         run: |
           V="${VERSION#v}"
           mkdir -p dl/arm64 dl/x64
-          gh release download "v$V" --repo "$GITHUB_REPOSITORY" -p "agentmux-cli-$V-darwin-*.tar.gz" -D dl
-          tar -xzf "dl/agentmux-cli-$V-darwin-arm64.tar.gz" -C dl/arm64
-          tar -xzf "dl/agentmux-cli-$V-darwin-x64.tar.gz" -C dl/x64
-          bash scripts/npm-packages.sh "$V" dl/arm64/agentmux dl/x64/agentmux out
+          gh release download "v$V" --repo "$GITHUB_REPOSITORY" -p "meshbot-cli-$V-darwin-*.tar.gz" -D dl
+          tar -xzf "dl/meshbot-cli-$V-darwin-arm64.tar.gz" -C dl/arm64
+          tar -xzf "dl/meshbot-cli-$V-darwin-x64.tar.gz" -C dl/x64
+          bash scripts/npm-packages.sh "$V" dl/arm64/meshbot dl/x64/meshbot out
           # Binary packages first, then the launcher that depends on them. Already published = skip,
           # so a re-run only does what's missing. Paths start with ./ or npm reads them as GitHub repos.
           for P in cli-darwin-arm64 cli-darwin-x64 cli; do
-            if npm view "@agentmuxhq/$P@$V" version >/dev/null 2>&1; then
-              echo "@agentmuxhq/$P@$V is already published"
+            if npm view "@meshbothq/$P@$V" version >/dev/null 2>&1; then
+              echo "@meshbothq/$P@$V is already published"
             else
               npm publish "./out/$P" --access public
             fi

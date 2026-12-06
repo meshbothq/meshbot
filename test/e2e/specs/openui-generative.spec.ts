@@ -191,7 +191,7 @@ describe("AgentMux OpenUI Generative Thread UI E2E", () => {
           (m) => m.uiStates?.["0"]?.status === "submitting" && Boolean(m.uiStates?.["0"]?.actionTicketId),
         );
         approvalMsg = msgsAfterSend.find((m) =>
-          String(m.text ?? "").includes("[Approved via AgentMux OpenUI]"),
+          String(m.text ?? "").includes("[Approved via MeshBot OpenUI]"),
         );
         return Boolean(submittedDraft && approvalMsg);
       },

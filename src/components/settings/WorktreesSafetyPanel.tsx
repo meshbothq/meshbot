@@ -98,7 +98,7 @@ export default function WorktreesSafetyPanel({
           {
             key: "worktree.default_enabled",
             title: "Isolate approved edits in per-thread git worktrees",
-            desc: "Approved agent runs edit inside ~/.agentmux/worktrees/ on branch agentmux/<thread> with commit/push blocked.",
+            desc: "Approved agent runs edit inside ~/.meshbot/worktrees/ on branch agentmux/<thread> with commit/push blocked.",
             def: true,
           },
           {
@@ -110,7 +110,7 @@ export default function WorktreesSafetyPanel({
           {
             key: "rooms.wake_on_change",
             title: "Auto-wake room peers on git workspace changes",
-            desc: "Notify room participants when a watched checkout changes outside AgentMux.",
+            desc: "Notify room participants when a watched checkout changes outside MeshBot.",
             def: false,
           },
         ].map((item) => (

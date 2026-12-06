@@ -16,7 +16,7 @@ const RESUME_TOGGLES: {
   },
   {
     key: "resume.agent_sessions",
-    title: "AgentMux-owned Sessions (Cursor & Gemini)",
+    title: "MeshBot-owned Sessions (Cursor & Gemini)",
     desc: "Keep one native Cursor chatId / Gemini session UUID per thread and resume it across turns.",
     defaultOn: true,
   },
@@ -29,13 +29,13 @@ const RESUME_TOGGLES: {
   {
     key: "resume.claude_code",
     title: "Claude Code Interactive Chats",
-    desc: "Allow AgentMux to resume your open Claude Code sessions (off by default unless opted in).",
+    desc: "Allow MeshBot to resume your open Claude Code sessions (off by default unless opted in).",
     defaultOn: false,
   },
   {
     key: "resume.gemini_cli",
     title: "Gemini CLI Interactive Chats",
-    desc: "Allow AgentMux to resume user-started Gemini CLI chats (off by default unless opted in).",
+    desc: "Allow MeshBot to resume user-started Gemini CLI chats (off by default unless opted in).",
     defaultOn: false,
   },
 ];

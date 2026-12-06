@@ -4,7 +4,7 @@
 //! rebuilt when something changed, so it stays cheap to refresh on every event.
 
 use crate::{power, show_main, tunnel_cmd, tunnel_status, AppState};
-use agentmux_core::sync;
+use meshbot_core::sync;
 use serde_json::json;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
