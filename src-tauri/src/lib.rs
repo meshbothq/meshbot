@@ -1659,6 +1659,29 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn set_macos_dock_icon() {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    const ICON_BYTES: &[u8] = include_bytes!("../icons/icon.png");
+    unsafe {
+        let data: *mut AnyObject = msg_send![
+            class!(NSData),
+            dataWithBytes: ICON_BYTES.as_ptr(),
+            length: ICON_BYTES.len()
+        ];
+        if !data.is_null() {
+            let alloc: *mut AnyObject = msg_send![class!(NSImage), alloc];
+            let image: *mut AnyObject = msg_send![alloc, initWithData: data];
+            if !image.is_null() {
+                let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+                let _: () = msg_send![ns_app, setApplicationIconImage: image];
+                let _: () = msg_send![image, release];
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -1677,6 +1700,11 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            set_macos_dock_icon();
+            if let (Some(w), Some(ic)) = (app.get_webview_window("main"), app.default_window_icon().cloned()) {
+                let _ = w.set_icon(ic);
+            }
             config::migrate_legacy_home_if_needed();
             let core = Core::new()?;
             let paused = config::is_paused();

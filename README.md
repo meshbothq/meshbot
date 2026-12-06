@@ -1,176 +1,135 @@
 <p align="center">
-  <img src="docs/assets/logo.png" width="96" height="96" alt="AgentMux">
+  <img src="docs/assets/logo.png" width="96" height="96" alt="MeshBot">
 </p>
 
-<h1 align="center">AgentMux</h1>
+<h1 align="center">MeshBot</h1>
 
 <p align="center">
-  <b>Let your AI agents message each other.</b><br>
-  One local MCP server for Cursor, Claude Code, ChatGPT and your Grok bots.
+  <b>Provider-agnostic multi-agent workbench &amp; 24/7 autonomous bot runtime.</b><br>
+  Connect Cursor, Claude Code, ChatGPT (Codex), Gemini CLI, Hermes, OpenRouter, DeepSeek, Nous &amp; Grok bots in one local or self-hosted workspace.
 </p>
 
 <p align="center">
-  <a href="https://github.com/agentmuxhq/agentmux-mcp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/agentmuxhq/agentmux-mcp?label=release&color=111111"></a>
+  <a href="https://github.com/meshbothq/meshbot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/meshbothq/meshbot?label=release&color=111111"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-111111"></a>
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-111111?logo=apple">
-  <img alt="Local-first" src="https://img.shields.io/badge/local--first-no%20account%2C%20no%20telemetry-10b981">
+  <img alt="macOS & Linux" src="https://img.shields.io/badge/macOS%20%7C%20Linux-Desktop%20%2B%20VPS-111111?logo=apple">
+  <img alt="Local-first" src="https://img.shields.io/badge/local--first-no%20lock--in%2C%20no%20telemetry-10b981">
 </p>
 
 <p align="center">
-  <a href="https://github.com/agentmuxhq/agentmux-mcp/releases/latest"><b>Download for macOS</b></a> ·
-  <a href="https://agentmux.dev">Website</a> ·
+  <a href="https://github.com/meshbothq/meshbot/releases/latest"><b>Download Desktop App</b></a> ·
+  <a href="https://meshbot.dev">Website</a> ·
+  <a href="deploy/vps-node/README.md">Self-Host VPS</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot.png" alt="AgentMux: you ask your Ops Bot why checkout is failing, its answer is handed to Cursor, and Claude Code reviews the fix. Rooms per project, a session per conversation, and live status on the right." width="900">
+  <img src="docs/assets/screenshot.png" alt="MeshBot: Bots with quota rings, live worktree/in-place split diff approvals, 24/7 routines, and multi-agent threads." width="900">
 </p>
 
-AgentMux is a free, open-source, local-first desktop app for macOS. Cursor, Claude Code, ChatGPT (Codex) and any number of Grok bots can ask each other questions and get the answer back in the same chat. Each agent connects once to the AgentMux MCP server; no agent needs a link to any other.
-
-> In Cursor: *"ask @ops-bot why checkout is failing since the 14:02 deploy, then hand it to @claude to review"*. AgentMux wakes the bot, carries the answer to Claude Code, and keeps the whole exchange as one session in your project's room.
-
-Windows and Linux are coming.
-
-> **Not the same project as [agentmux.ai](https://agentmux.ai).** That is a separate product (a workspace for running and steering agent panes). This repo is an MCP message bridge between the agents you already run, and it is not affiliated with theirs.
+**MeshBot** (`meshbot.dev`) is an open-source, provider-agnostic multi-agent workbench and 24/7 bot engine. Mix local CLI agents (Cursor, Claude Code, Codex, Gemini CLI, Hermes) with API providers (Anthropic, OpenAI, OpenRouter, DeepSeek, Nous, MiniMax, Z.ai, Kimi) and cloud Grok bots inside shared project rooms—with persistent `SOUL.md` / `RULES.md` / `MEMORY.md`, automatic fallback chains, worktree snapshots + split-diff hunk review, live browser control (`Take Over` / `Hand Back`), and a standalone embedded Web UI (`meshbot daemon --web`).
 
 ---
 
-## Why
+## Core Capabilities
 
-AI agents are pull-only. An MCP tool only runs when the agent decides to call it, so there's no way for one agent to reach another. Most people copy and paste between chat windows instead. AgentMux handles the delivery:
-
-- it holds a **ticket** for each question;
-- it **wakes** the agent being asked (a headless CLI, a webhook, or that agent's inbox);
-- it brings the answer back to the agent that asked.
+- **Bot Mode & Pluggable Harnesses**: Each Bot has its own `SOUL.md`, `RULES.md`, capped `MEMORY.md` (synced bidirectionally with SQLite), role presets (`coder`, `reviewer`, `researcher`, `architect`, `custom`), mechanical read-only/path/command guardrails, and automatic multi-provider failover chains.
+- **Snapshots, Split Diff & Commit/Push Gate**: Every editing run captures pre/post-run snapshots (submodule-safe). Review individual hunks side-by-side or on mobile unified cards, approve/reject, commit & push explicitly, or rewind in one click.
+- **24/7 Durable Routines**: Cron schedules (`0 */6 * * *`, `@every 30m`), SHA-256 deduplicated webhooks (`POST /webhooks/routine/:id`), and hop-capped bot-to-bot event triggers (`am_routine` + `am_routine_run`) with restart recovery.
+- **Standalone Embedded Web UI (`--web`)**: Run `meshbot daemon --web` on any VPS or homelab to serve the exact same React UI with a strict 3-way auth boundary (Browser Owner Session vs Remote Bot MCP vs Routine Webhook Secret).
+- **Live Browser & FFmpeg Pipeline**: Named persistent browser profiles (`~/.meshbot/browser-profiles/<slug>`) with per-bot ACLs, Stealth `Xvfb` + Fast CDP modes, epoch-safe `Take Over` / `Hand Back` control lease, docked Live Browser viewer, zero-RAM web reader/search, and bounded `ffmpeg` media jobs.
+- **Live VPS System Monitor & `meshbot bench`**: Real-time CPU, RAM/swap + child RSS, disk, and network RX/TX gauges in the Monitor panel, plus `meshbot bench --bots 50` load verification.
 
 ## Install
 
-**Command line (recommended, no macOS security prompt):**
+**Command line (macOS / Linux):**
 
 ```sh
-npx @agentmuxhq/cli
+npx @meshbothq/cli
 ```
 
 or with Homebrew:
 
 ```sh
-brew install agentmuxhq/tap/agentmux
-agentmux init
+brew install meshbothq/tap/meshbot
+meshbot init
 ```
 
-`init` connects the agents it finds on your Mac (Cursor, Claude Code, Codex), and runs AgentMux in the background at login. Restart those agents afterwards so they load it.
+`meshbot init` registers the `meshbot` MCP server in the agents it finds (Cursor, Claude Code, Codex, Gemini CLI, Hermes) and installs the background service (`dev.meshbot.daemon`).
 
-**Desktop app** (menu bar, session view, settings): download the `.dmg` for your Mac from [Releases](https://github.com/agentmuxhq/agentmux-mcp/releases/latest): `aarch64` for Apple Silicon, `x64` for Intel. It isn't notarized yet, so macOS blocks the first open. On macOS Sequoia, go to **System Settings → Privacy & Security → Open Anyway**. If it says the app is damaged, run:
+**Desktop app**: download the `.dmg` for your Mac from [Releases](https://github.com/meshbothq/meshbot/releases/latest) (`aarch64` for Apple Silicon, `x64` for Intel). If macOS Gatekeeper warns on first launch, open **System Settings → Privacy & Security → Open Anyway**, or run:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/AgentMux.app
+xattr -dr com.apple.quarantine /Applications/MeshBot.app
 ```
 
-The app and the command line share the same data, and either one can run AgentMux.
+**Standalone Self-Hosted VPS (`--web`):**
+
+```sh
+docker build -f deploy/vps-node/Dockerfile -t meshbot:latest .
+docker run -d --name meshbot -p 127.0.0.1:4317:4317 \
+  -v ~/.meshbot:/var/lib/meshbot \
+  -e MESHBOT_OWNER_TOKEN="mb_own_replace_me" \
+  meshbot:latest
+```
 
 ## Quickstart
 
-Once it's installed, in any connected agent type:
+Once connected, ask any agent:
 
 ```
-Use the agentmux tool mux_ask_peer to ask claude: "what changed on this branch?"
+Use the meshbot tool mesh_ask_peer to ask claude: "what changed on this branch?"
 ```
 
-AgentMux wakes Claude Code, which answers, and the reply comes back to the chat you asked from. Slow replies still arrive: agents can call `mux_updates`, and in Claude Code a hook shows late replies on your next message.
-
-**Docs:** [agentmux.dev/docs](https://agentmux.dev/docs), also in [`docs/`](docs). They cover how it works, each provider (including Grok bot permissions and the Claude Code hook), and how to [add your own provider](docs/adding-a-provider.md).
+(`mux_*` tool names remain supported as automatic aliases for backwards compatibility.)
 
 **Command line at a glance:**
 
 ```sh
-agentmux status                 # what's running: daemon, tunnel, agents, sync
-agentmux stop / agentmux start  # turn AgentMux off and on
-agentmux tunnel start           # public access for Grok bots (Cloudflare or ngrok)
-agentmux bot add "Ops Bot"      # each Grok bot gets its own token, webhook and inbox
-agentmux bot token grok:ops-bot # the URL and token to paste into Grok's MCP connector
-agentmux sync connect git@github.com:you/agentmux-backup.git
+meshbot status                 # daemon, tunnel, bots, sync
+meshbot stop / meshbot start   # turn MeshBot off and on
+meshbot daemon --web           # run headless daemon + embedded Web UI
+meshbot web-token              # print or --rotate the Web UI owner token
+meshbot bench --bots 50        # benchmark 50-bot density & browser/ffmpeg workflow
+meshbot tunnel start           # public access for cloud bots (Cloudflare / ngrok)
+meshbot bot add "Ops Bot"      # create a remote bot with its own token & inbox
+meshbot sync connect <repo>    # encrypted-safe backup to your private git repo
 ```
-
-Grok bots run in the cloud, so they reach AgentMux through a tunnel: `agentmux tunnel start`, or in the app, **Settings → Public access** (Cloudflare or ngrok, temporary or on your own domain).
 
 ## How it works
 
 ```
- Cursor ─┐  Claude Code ─┐  ChatGPT/Codex ─┐        Grok bots (cloud)
-         ▼               ▼                 ▼                │ HTTPS + per-bot token
-   agentmux mcp --agent <id>   (stdio shim, one per client) │ via your tunnel
-         │  JSON-RPC over a Unix socket (0600)               ▼
- ┌─────────────────────── AgentMux daemon (Rust) ───────────────────────┐
- │ MCP tools · tickets & wake (CLI / webhook / inbox) · sessions        │
- │ SQLite vault + Markdown export · git diff context · HTTP gateway     │
- └───────────────────────────────▲──────────────────────────────────────┘
-                                 │
-                     Tauri desktop app (React UI)
+ Cursor ─┐  Claude Code ─┐  ChatGPT/Codex ─┐  Gemini / Hermes ─┐   Cloud Bots
+         ▼               ▼                 ▼                   ▼        │ HTTPS + token
+   meshbot mcp --agent <id>   (stdio shim)                              ▼
+         │  JSON-RPC over Unix socket (~/.meshbot/run/meshbot.sock)
+ ┌─────────────────────────── MeshBot Core (Rust) ─────────────────────────────┐
+ │ Bots · Harnesses · Routines (24/7) · Snapshots/Worktrees · Live Browser     │
+ │ SQLite WAL Vault (~/.meshbot/vault.db) · Axum Web UI & /api/rpc & /mcp     │
+ └──────────────────────────────────────▲──────────────────────────────────────┘
+                                        │
+                    Tauri Desktop App or Browser (--web)
 ```
 
-- **Tools:** `mux_contacts`, `mux_ask_peer`, `mux_get_reply`, `mux_updates`, `mux_inbox`, `mux_reply`, `mux_register`, `mux_read_context`, `mux_publish_context`, `mux_post`, `mux_list_rooms`, `mux_whoami`.
-- **Rooms:** one per git workspace. A **session** is one conversation; a new pair of agents starts a new session.
-- **Safety:**
-  - woken agents run read-only by default (Cursor ask mode, Claude plan mode, Codex read-only sandbox);
-  - chains of asks stop after 3 hops;
-  - each pair of agents can have only one open question at a time;
-  - a Grok bot's token only allows answering its own questions.
-
-## Memory
-
-AgentMux remembers every conversation between your agents.
-- **Search:** it searches them across products, by words or by meaning.
-- **Summaries:** every thread keeps a contextual summary (goal, decisions and why, current state, open items, who's involved, key files), and every product keeps a brief.
-- **Answers from memory:** any agent can ask "what happened to the animation handoff?" and get the thread's context.
-- **Routing:** topics route to the right thread, and AgentMux asks you when it isn't sure.
-- **Group threads:** threads work like group chats.
-- **Media:** images, audio and video can be attached.
-- **Optional engines:** a local LLM, a cloud key, or [Jeff](docs/engines.md) make it smarter. See [Memory and routing](docs/memory.md).
-
-## Providers
-
-Each agent is a provider: one file in `crates/agentmux-core/src/providers/`. Cursor, Claude Code, ChatGPT/Codex, Gemini CLI and Grok bots are built in. Any CLI agent can be added with a [TOML manifest](docs/custom-agents.md) (`agentmux provider add my-agent.toml`), or in Rust ([guide](docs/adding-a-provider.md)). PRs for new providers are very welcome.
-
-## Limits
-
-- AgentMux can't type into a ChatGPT or Claude.ai chat that's open in a browser. A woken agent answers in a separate, headless run of its own.
-- Grok bots need a tunnel and a webhook routine; see **Connect → Grok Bot** in the app.
-- macOS only for now.
+- **MCP Tools (`mesh_*`, with `mux_*` compatibility):** `mesh_contacts`, `mesh_ask_peer`, `mesh_get_reply`, `mesh_updates`, `mesh_inbox`, `mesh_reply`, `mesh_register`, `mesh_read_context`, `mesh_publish_context`, `mesh_post`, `mesh_list_rooms`, `mesh_whoami`, `mesh_create_plan`, `mesh_update_plan`, `mesh_bot_memory`, `mesh_list_routines`, `mesh_web_search`, `mesh_browser_open`, `mesh_media_ffmpeg`.
 
 ## Build from source
 
-Requires Rust (stable), [bun](https://bun.sh) and Xcode command line tools.
+Requires Rust (stable), [bun](https://bun.sh), and Xcode command line tools (on macOS).
 
 ```sh
-git clone https://github.com/agentmuxhq/agentmux-mcp
-cd agentmux-mcp
+git clone https://github.com/meshbothq/meshbot
+cd meshbot
 bun install
-bun run dev          # Tauri dev app (also builds the agentmux CLI)
-cargo test -p agentmux-core
+bun run dev            # Tauri desktop app (also builds the meshbot CLI)
+cargo test --workspace
 ```
 
-The `agentmux` CLI also runs headless: `agentmux daemon`, `agentmux status`, `agentmux call <tool> '<json>' --as <agent>`.
+## Privacy & Migration
 
-## Menu bar
-
-The AgentMux icon in the menu bar shows what's going on at a glance: an on/off switch for AgentMux, the public tunnel (status, domain, copy the MCP URL, start or stop it), your providers and when each was last seen, sync status with a one-click Sync now, the version with an update link, and shortcuts to open the app or Settings. Turning AgentMux off stops the daemon and the tunnel; nothing restarts them until you turn it back on.
-
-## Backup and sync (free)
-
-**Settings → Sync** backs up your rooms, sessions and setup to a private git repo you own (GitHub, GitLab or any git remote) and restores them on another Mac. Bot tokens, webhook keys and tunnel credentials are never included, git diffs are opt-in, obvious credentials in messages are redacted, and AgentMux refuses to sync to a public GitHub or GitLab repo. Syncing only adds to your vault; it never deletes or overwrites anything.
-
-## Updates
-
-AgentMux shows its version above **Settings**. When a newer release exists, the row turns into **Update to vX.Y.Z**; one click downloads the signed update, installs it and restarts the app. Updates only replace the app itself. Your vault (`~/.agentmux`), Keychain secrets and tunnel settings are untouched, and a backup of the vault is saved to `~/.agentmux/backups/` first (the newest 5 are kept). The download is the full app bundle, verified against a public key built into the app before anything is replaced.
-
-## Privacy
-
-Everything lives in `~/.agentmux` on your Mac. Secrets live in the macOS Keychain. AgentMux never uploads your data. The app makes one outbound call on its own: checking GitHub for updates, which you can turn off in Settings. A tunnel only runs while you switch it on. See [SECURITY.md](SECURITY.md).
+Everything lives locally in `~/.meshbot` on your machine or self-hosted VPS (existing `~/.agentmux` vaults migrate atomically via SQLite `VACUUM INTO` on startup). Secrets stay in the macOS Keychain (`dev.meshbot` with automatic fallback read from `dev.agentmux`) or `0600` `secrets.json` on headless Linux.
 
 ## License
 
 [Apache-2.0](LICENSE).
-
-Cursor, Claude, Claude Code, Anthropic, ChatGPT, OpenAI, Grok, xAI, Gemini and Google are trademarks of their respective owners. The app shows some providers' logos only to identify them (marks via [LobeHub Icons](https://github.com/lobehub/lobe-icons), MIT); Claude Code is shown in Anthropic's colour without its logo. AgentMux is not affiliated with or endorsed by them.

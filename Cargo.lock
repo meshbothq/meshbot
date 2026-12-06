@@ -2666,6 +2666,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "meshbot-core",
+ "objc2",
  "serde",
  "serde_json",
  "tauri",

@@ -47,11 +47,11 @@ fn entries(app: &AppHandle) -> Vec<E> {
     let version = app.package_info().version.to_string();
 
     let mut v = vec![
-        E::Check { id: "toggle_daemon", text: if on { "AgentMux is on" } else { "AgentMux is off" }.into(), on },
+        E::Check { id: "toggle_daemon", text: if on { "MeshBot is on" } else { "MeshBot is off" }.into(), on },
         info(match daemon.as_str() {
             "embedded" => "Local daemon · running".to_string(),
             "external" => "Local daemon · running in another process".to_string(),
-            "off" => "Off: agents can't reach AgentMux".to_string(),
+            "off" => "Off: agents can't reach MeshBot".to_string(),
             other => other.replace("error: ", "Error: "),
         }),
         E::Sep,
@@ -128,15 +128,15 @@ fn entries(app: &AppHandle) -> Vec<E> {
     v.push(E::Sub { text: format!("Sync · {sync_label}"), items: sv });
 
     v.push(E::Sep);
-    v.push(info(format!("AgentMux v{version}")));
+    v.push(info(format!("MeshBot v{version}")));
     if let Some(u) = st.update.lock().unwrap().clone() {
         v.push(item("update", format!("Update to v{}…", u.trim_start_matches('v'))));
     }
     v.push(E::Sep);
-    v.push(item("open", "Open AgentMux"));
+    v.push(item("open", "Open MeshBot"));
     v.push(E::Item { id: "settings", text: "Settings…".into(), enabled: true, acc: Some("CmdOrCtrl+,") });
     v.push(E::Sep);
-    v.push(E::Item { id: "quit", text: "Quit AgentMux".into(), enabled: true, acc: Some("CmdOrCtrl+Q") });
+    v.push(E::Item { id: "quit", text: "Quit MeshBot".into(), enabled: true, acc: Some("CmdOrCtrl+Q") });
     v
 }
 
@@ -177,7 +177,7 @@ pub fn refresh(app: &AppHandle) {
     let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), build(app, &es)) else { return };
     let _ = tray.set_menu(Some(menu));
     let on = matches!(st.daemon.lock().unwrap().as_str(), "embedded" | "external");
-    let _ = tray.set_tooltip(Some(if on { "AgentMux · on" } else { "AgentMux · off" }));
+    let _ = tray.set_tooltip(Some(if on { "MeshBot · on" } else { "MeshBot · off" }));
 }
 
 fn open_settings(app: &AppHandle, tab: &str) {
