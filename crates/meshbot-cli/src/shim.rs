@@ -1,4 +1,4 @@
-//! `agentmux mcp --agent <id>`: the stdio MCP server agents launch. It relays JSON-RPC lines to the
+//! `meshbot mcp --agent <id>`: the stdio MCP server agents launch. It relays JSON-RPC lines to the
 //! daemon's socket. The daemon can restart under it (app update, app takeover, on/off switch), so
 //! it reconnects instead of exiting: an agent's chat keeps working without restarting the agent.
 //! Requests that were in flight when the daemon went away get an error asking to retry, never a hang.
@@ -49,7 +49,7 @@ async fn open(agent: &str, init: Option<&Value>, patient: bool) -> Result<Conn> 
     Err(last.unwrap_or_else(|| anyhow::anyhow!("MeshBot is not reachable")))
 }
 
-/// What the agent sees for a request AgentMux couldn't finish.
+/// What the agent sees for a request MeshBot couldn't finish.
 fn failure(id: &Value, method: &str, msg: &str) -> String {
     let v = if method == "tools/call" {
         json!({"jsonrpc": "2.0", "id": id, "result": {"isError": true, "content": [{"type": "text", "text": msg}]}})
@@ -102,7 +102,7 @@ pub async fn run(agent: &str) -> Result<()> {
                     (false, id) => {
                         conn = None;
                         if let Some(id) = id {
-                            let why = if crate::config::is_paused() { "AgentMux is turned off. Turn it on from the menu bar icon, then try again." } else { "AgentMux isn't reachable right now. Try again in a moment." };
+                            let why = if crate::config::is_paused() { "MeshBot is turned off. Turn it on from the menu bar icon, then try again." } else { "MeshBot isn't reachable right now. Try again in a moment." };
                             out.write_all(failure(&id, &method, why).as_bytes()).await?;
                             out.flush().await?;
                         }
@@ -126,7 +126,7 @@ pub async fn run(agent: &str) -> Result<()> {
                         // The daemon went away (restart, update, turned off). Reconnect on the next request.
                         conn = None;
                         for (_, (id, method)) in pending.drain() {
-                            let text = failure(&id, &method, "AgentMux restarted while this was running. Please try again (for a question you asked, check mux_updates first).");
+                            let text = failure(&id, &method, "MeshBot restarted while this was running. Please try again (for a question you asked, check mesh_updates first).");
                             out.write_all(text.as_bytes()).await?;
                         }
                         out.flush().await?;

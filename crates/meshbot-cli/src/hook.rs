@@ -1,6 +1,6 @@
-//! `agentmux hook claude-code` / `agentmux hook gemini`: run by the chat client on every message
+//! `meshbot hook claude-code` / `meshbot hook gemini`: run by the chat client on every message
 //! and when a chat starts. Prints what other agents answered since the agent last looked (and, on
-//! chat start, which AgentMux thread the chat is on), which the client adds to the conversation.
+//! chat start, which MeshBot thread the chat is on), which the client adds to the conversation.
 //! It must never break the user's prompt, so every failure is silent and it always exits 0.
 //!
 //! Claude Code takes plain text on stdout. Gemini CLI takes JSON only:

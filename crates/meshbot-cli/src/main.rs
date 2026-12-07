@@ -27,18 +27,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Set up this Mac: connect your agents and run AgentMux in the background at login.
+    /// Set up this Mac: connect your agents and run MeshBot in the background at login.
     Init {
-        /// Don't install the login service (run `agentmux daemon` yourself).
+        /// Don't install the login service (run `meshbot daemon` yourself).
         #[arg(long)]
         no_service: bool,
         /// Don't write MCP configs for Cursor, Claude Code and Codex.
         #[arg(long)]
         no_connect: bool,
     },
-    /// Turn AgentMux on (starts the background service).
+    /// Turn MeshBot on (starts the background service).
     Start,
-    /// Turn AgentMux off: stops the daemon and the tunnel. Nothing restarts it until `agentmux start`.
+    /// Turn MeshBot off: stops the daemon and the tunnel. Nothing restarts it until `meshbot start`.
     Stop,
     /// Show what's running: daemon, tunnel, agents, sync.
     Status,
@@ -69,7 +69,7 @@ enum Cmd {
         #[arg(long)]
         manual: bool,
     },
-    /// Remove the login service (and, unless --keep-configs, AgentMux from your agents' MCP configs).
+    /// Remove the login service (and, unless --keep-configs, MeshBot from your agents' MCP configs).
     Uninstall {
         #[arg(long)]
         keep_configs: bool,
@@ -94,14 +94,14 @@ enum Cmd {
         #[arg(long)]
         agent: String,
     },
-    /// Register AgentMux as an MCP server in an agent (cursor|claude|chatgpt|grok|<custom>|all).
+    /// Register MeshBot as an MCP server in an agent (cursor|claude|chatgpt|grok|<custom>|all).
     Connect {
         agent: String,
         /// Claude Code: don't add the context hook to ~/.claude/settings.json.
         #[arg(long)]
         no_hook: bool,
     },
-    /// Chat hooks. `agentmux hook claude-code` / `agentmux hook gemini` are what those clients run
+    /// Chat hooks. `meshbot hook claude-code` / `meshbot hook gemini` are what those clients run
     /// on each message (prints what's new); `--on` / `--off` add or remove the hook.
     Hook {
         target: String,
@@ -110,9 +110,9 @@ enum Cmd {
         #[arg(long)]
         off: bool,
     },
-    /// Search memory across every product: agentmux search "animation handoff"
+    /// Search memory across every product: meshbot search "animation handoff"
     Search { query: Vec<String> },
-    /// A thread's contextual summary, found by what you ask: agentmux brief "what happened to the animation?"
+    /// A thread's contextual summary, found by what you ask: meshbot brief "what happened to the animation?"
     Brief { query: Vec<String> },
     /// Optional engines: status | set <role> <kind> [url] [model] | test <role>   (roles: writer embed decide guard)
     Engine {
@@ -137,9 +137,9 @@ enum Cmd {
         action: String,
         arg: Option<String>,
     },
-    /// Remove AgentMux from an agent's MCP config.
+    /// Remove MeshBot from an agent's MCP config.
     Disconnect { agent: String },
-    /// Call an MCP tool through the daemon (for testing): agentmux call mux_contacts
+    /// Call an MCP tool through the daemon (for testing): meshbot call mesh_contacts
     Call {
         tool: String,
         #[arg(default_value = "{}")]
@@ -176,7 +176,7 @@ async fn main() -> Result<()> {
     // The mcp shim speaks JSON-RPC on stdout, so all logging goes to stderr.
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "meshbot_core=info,agentmux=info".into()))
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "meshbot_core=info,meshbot=info".into()))
         .init();
     let Some(cmd) = cli.cmd else {
         use clap::CommandFactory;
@@ -283,7 +283,7 @@ async fn main() -> Result<()> {
                     println!("✓ {} {action}", keys.join(", "));
                 }
                 "status" => {}
-                _ => bail!("usage: agentmux resume status | on | off [codex-desktop | claude-code | all]"),
+                _ => bail!("usage: meshbot resume status | on | off [codex-desktop | claude-code | all]"),
             }
             for k in ["resume.enabled", "resume.codex_desktop", "resume.claude_code", "resume.gemini_cli", "resume.agent_sessions"] {
                 let default = if matches!(k, "resume.claude_code" | "resume.gemini_cli") { "off" } else { "on" };
@@ -305,7 +305,7 @@ async fn main() -> Result<()> {
                         println!("{}", serde_json::to_string(&row)?);
                     }
                 }
-                _ => bail!("usage: agentmux router stats | status | export-labels"),
+                _ => bail!("usage: meshbot router stats | status | export-labels"),
             }
             Ok(())
         }
@@ -338,7 +338,7 @@ async fn connect_or_spawn() -> Result<UnixStream> {
         return Ok(s);
     }
     if config::is_paused() {
-        bail!("AgentMux is turned off. Turn it on from the AgentMux menu bar icon, then try again.");
+        bail!("MeshBot is turned off. Turn it on from the MeshBot menu bar icon, then try again.");
     }
     // No daemon yet: start a detached headless one, then wait for its socket.
     let mut c = std::process::Command::new(std::env::current_exe()?);
@@ -348,14 +348,14 @@ async fn connect_or_spawn() -> Result<UnixStream> {
         use std::os::unix::process::CommandExt;
         c.process_group(0);
     }
-    c.spawn().context("starting agentmux daemon")?;
+    c.spawn().context("starting meshbot daemon")?;
     for _ in 0..50 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         if let Ok(s) = UnixStream::connect(&sock).await {
             return Ok(s);
         }
     }
-    bail!("agentmux daemon did not start (socket {})", sock.display())
+    bail!("meshbot daemon did not start (socket {})", sock.display())
 }
 
 fn hello(agent: &str) -> String {
@@ -420,7 +420,7 @@ async fn run(cmd: Vec<String>) -> Result<()> {
     let room = core.vault.ensure_room_only(&root.to_string_lossy(), &branch)?;
     core.vault.set_context(&room, "terminal", &body)?;
     let _ = core.vault.export_markdown(&room);
-    eprintln!("[agentmux] published terminal output to room {room}");
+    eprintln!("[meshbot] published terminal output to room {room}");
     std::process::exit(code);
 }
 
@@ -488,15 +488,15 @@ async fn start() -> Result<()> {
         spawn_daemon()?;
     }
     if wait_for_daemon(10).await {
-        println!("✓ AgentMux is on");
+        println!("✓ MeshBot is on");
     } else {
-        bail!("AgentMux didn't start; see {}", config::home().join("logs/daemon.log").display());
+        bail!("MeshBot didn't start; see {}", config::home().join("logs/daemon.log").display());
     }
     Ok(())
 }
 
 async fn stop() -> Result<()> {
-    // Take the tunnel down first so nothing stays exposed, then mark AgentMux off and stop the service.
+    // Take the tunnel down first so nothing stays exposed, then mark MeshBot off and stop the service.
     let _ = control("tunnel.stop").await;
     std::fs::create_dir_all(config::run_dir())?;
     std::fs::write(config::paused_marker(), "off\n")?;
@@ -510,9 +510,9 @@ async fn stop() -> Result<()> {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     if UnixStream::connect(config::socket_path()).await.is_ok() {
-        println!("AgentMux is marked off, but something is still serving (an older AgentMux app?). Quit it from its menu bar icon.");
+        println!("MeshBot is marked off, but something is still serving (an older MeshBot app?). Quit it from its menu bar icon.");
     } else {
-        println!("✓ AgentMux is off. Agents can't reach it until you run `agentmux start`.");
+        println!("✓ MeshBot is off. Agents can't reach it until you run `meshbot start`.");
     }
     Ok(())
 }
@@ -535,7 +535,7 @@ fn spawn_daemon() -> Result<()> {
         use std::os::unix::process::CommandExt;
         c.process_group(0);
     }
-    c.spawn().context("starting agentmux daemon")?;
+    c.spawn().context("starting meshbot daemon")?;
     Ok(())
 }
 
@@ -544,14 +544,14 @@ fn spawn_daemon() -> Result<()> {
 async fn status() -> Result<()> {
     let up = UnixStream::connect(config::socket_path()).await.is_ok();
     let off = config::is_paused();
-    let who = if service_mac::loaded() { "background service" } else { "the AgentMux app or a manual daemon" };
+    let who = if service_mac::loaded() { "background service" } else { "the MeshBot app or a manual daemon" };
     println!(
-        "AgentMux {}  {}",
+        "MeshBot {}  {}",
         env!("CARGO_PKG_VERSION"),
         match (up, off) {
             (true, _) => format!("● on (served by {who})"),
-            (false, true) => "○ off (agentmux start turns it on)".into(),
-            (false, false) => "○ not running (agentmux start)".into(),
+            (false, true) => "○ off (meshbot start turns it on)".into(),
+            (false, false) => "○ not running (meshbot start)".into(),
         }
     );
     if let Ok(t) = control("tunnel.status").await {
@@ -596,7 +596,7 @@ async fn tunnel(action: &str) -> Result<()> {
         "keep-temporary" => "tunnel.dismiss_lost",
         "reauth" | "reconnect" => "tunnel.reauth",
         "upgrade" => "tunnel.upgrade_cloudflared",
-        _ => bail!("use: agentmux tunnel status | start | stop | test | restore | keep-temporary | reauth | upgrade"),
+        _ => bail!("use: meshbot tunnel status | start | stop | test | restore | keep-temporary | reauth | upgrade"),
     };
     let r = if cmd == "tunnel.reauth" {
         // ngrok needs the new authtoken; Cloudflare opens the browser login if its login expired.
@@ -610,7 +610,7 @@ async fn tunnel(action: &str) -> Result<()> {
         control(cmd).await?
     };
     if cmd == "tunnel.restore" {
-        println!("✓ Restored the permanent tunnel {}. Start it with: agentmux tunnel start", r.as_str().unwrap_or(""));
+        println!("✓ Restored the permanent tunnel {}. Start it with: meshbot tunnel start", r.as_str().unwrap_or(""));
         return Ok(());
     }
     if cmd == "tunnel.verify" {
@@ -639,9 +639,9 @@ async fn tunnel(action: &str) -> Result<()> {
     }
     if let Some(h) = t["lostPermanent"].as_str() {
         println!("  ⚠ your permanent tunnel {h} was cleared from the settings.");
-        println!("    Restore it: agentmux tunnel restore   (or use a temporary one: agentmux tunnel keep-temporary)");
+        println!("    Restore it: meshbot tunnel restore   (or use a temporary one: meshbot tunnel keep-temporary)");
     } else if t["permanent"] != true {
-        println!("  Set up a permanent URL in the AgentMux app: Settings → Public access.");
+        println!("  Set up a permanent URL in the MeshBot app: Settings → Public access.");
     }
     Ok(())
 }
@@ -682,7 +682,7 @@ async fn bot(action: &str, args: &[String], rotate: bool, adopt: bool) -> Result
         }
         "add" => {
             let id = core.vault.add_bot(&args.join(" "))?;
-            println!("✓ added {id}\nNext: agentmux bot token {id}   (paste the URL and token into Grok's MCP connector)\n      agentmux bot webhook {id} <url>   (so AgentMux can wake it)");
+            println!("✓ added {id}\nNext: meshbot bot token {id}   (paste the URL and token into Grok's MCP connector)\n      meshbot bot webhook {id} <url>   (so MeshBot can wake it)");
         }
         "remove" | "rm" => {
             let id = arg(0, "bot id")?;
@@ -709,7 +709,7 @@ async fn bot(action: &str, args: &[String], rotate: bool, adopt: bool) -> Result
                 let _ = control("tokens.reload").await;
             }
             let url = control("tunnel.status").await.ok().and_then(|s| s["mcpUrl"].as_str().map(String::from));
-            println!("MCP URL: {}", url.unwrap_or_else(|| "(start the tunnel first: agentmux tunnel start)".into()));
+            println!("MCP URL: {}", url.unwrap_or_else(|| "(start the tunnel first: meshbot tunnel start)".into()));
             println!("Token:   {t}");
             if rotate {
                 println!("The old token stops working immediately. Update it in Grok's connector.");
@@ -728,7 +728,7 @@ async fn bot(action: &str, args: &[String], rotate: bool, adopt: bool) -> Result
             core.vault.set_can_ask(&id, on)?;
             println!("✓ {id} {} start conversations", if on { "can" } else { "can no longer" });
         }
-        _ => bail!("use: agentmux bot list | add <name> | remove <id> | token <id> [--rotate | --adopt] | webhook <id> <url> | ask <id> on|off"),
+        _ => bail!("use: meshbot bot list | add <name> | remove <id> | token <id> [--rotate | --adopt] | webhook <id> <url> | ask <id> on|off"),
     }
     Ok(())
 }
@@ -752,7 +752,7 @@ async fn sync_cmd(action: &str, remote: Option<&str>, diffs: bool, manual: bool)
         "status" => {
             let s = sync::status(v);
             if s["configured"] != true {
-                println!("Sync is off. Set it up with: agentmux sync connect git@github.com:you/agentmux-backup.git");
+                println!("Sync is off. Set it up with: meshbot sync connect git@github.com:you/meshbot-backup.git");
             } else {
                 println!("Remote:  {}", s["remote"].as_str().unwrap_or(""));
                 println!("Last:    {}", s["last"].as_str().unwrap_or("never"));
@@ -763,7 +763,7 @@ async fn sync_cmd(action: &str, remote: Option<&str>, diffs: bool, manual: bool)
             }
         }
         "connect" => {
-            let r = remote.ok_or_else(|| anyhow::anyhow!("give the repo: agentmux sync connect git@github.com:you/agentmux-backup.git"))?;
+            let r = remote.ok_or_else(|| anyhow::anyhow!("give the repo: meshbot sync connect git@github.com:you/meshbot-backup.git"))?;
             sync::connect(v, r, diffs, !manual).await?;
             report(&sync::sync_now(v).await?);
         }
@@ -772,7 +772,7 @@ async fn sync_cmd(action: &str, remote: Option<&str>, diffs: bool, manual: bool)
             sync::disconnect(v)?;
             println!("✓ sync is off (your data stays here and in the repo)");
         }
-        _ => bail!("use: agentmux sync status | connect <remote> [--diffs] [--manual] | now | off"),
+        _ => bail!("use: meshbot sync status | connect <remote> [--diffs] [--manual] | now | off"),
     }
     Ok(())
 }
@@ -792,7 +792,7 @@ fn provider_cmd(action: &str, arg: Option<&str>) -> Result<()> {
         }
         ("add", Some(file)) => {
             let id = manifest::add(Path::new(file))?;
-            println!("✓ added provider '{id}'. Restart AgentMux, then: agentmux connect {id}");
+            println!("✓ added provider '{id}'. Restart MeshBot, then: meshbot connect {id}");
             Ok(())
         }
         ("remove", Some(id)) => {
@@ -800,7 +800,7 @@ fn provider_cmd(action: &str, arg: Option<&str>) -> Result<()> {
             println!("✓ removed provider '{id}'");
             Ok(())
         }
-        _ => bail!("usage: agentmux provider list | add <file.toml> | remove <id>"),
+        _ => bail!("usage: meshbot provider list | add <file.toml> | remove <id>"),
     }
 }
 
@@ -866,6 +866,6 @@ async fn engine_cmd(action: &str, args: &[String]) -> Result<()> {
             println!("{}", engines::test(&v, role).await?);
             Ok(())
         }
-        _ => bail!("usage: agentmux engine status | set <writer|embed|decide|guard> <kind> [url] [model] | test <role>"),
+        _ => bail!("usage: meshbot engine status | set <writer|embed|decide|guard> <kind> [url] [model] | test <role>"),
     }
 }

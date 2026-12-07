@@ -1,4 +1,4 @@
-//! The login service that keeps the headless daemon running (`agentmux init`, `start`, `stop`).
+//! The login service that keeps the headless daemon running (`meshbot init`, `start`, `stop`).
 //! A LaunchAgent in the user's GUI session, so it can use the Keychain like the app does.
 
 use meshbot_core::config;
@@ -26,7 +26,7 @@ fn xml_escape(s: &str) -> String {
 }
 
 /// The LaunchAgent definition. Restarted if it crashes, but not after a clean exit (which is
-/// what the daemon does when AgentMux has been turned off).
+/// what the daemon does when MeshBot has been turned off).
 pub fn plist(bin: &Path, log: &Path) -> String {
     let home = dirs_home();
     let path = format!(
@@ -110,7 +110,7 @@ pub fn install(bin: &Path) -> Result<()> {
 
 pub fn start() -> Result<()> {
     if !installed() {
-        bail!("the login service isn't installed; run `agentmux init` first");
+        bail!("the login service isn't installed; run `meshbot init` first");
     }
     let u = uid()?;
     let (ok, text) = if loaded() {
