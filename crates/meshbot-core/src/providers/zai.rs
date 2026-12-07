@@ -60,7 +60,7 @@ impl Provider for Zai {
     }
 
     fn install(&self, _link: &Path) -> Result<String> {
-        Ok("Z.ai runs directly via AgentMux's native API runner — paste your API key.".into())
+        Ok("Z.ai runs directly via MeshBot's native API runner — paste your API key.".into())
     }
 
     fn uninstall(&self) -> Result<String> {

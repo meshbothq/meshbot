@@ -81,10 +81,19 @@ impl Provider for ClaudeCode {
         std::fs::read_to_string(path)
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .is_some_and(|v| v["mcpServers"]["meshbot"].is_object() || v["mcpServers"]["agentmux"].is_object())
+            .is_some_and(|v| {
+                let m = &v["mcpServers"]["meshbot"];
+                m.is_object() && m["command"].as_str().is_none_or(|c| !c.contains(".agentmux"))
+            })
     }
     fn install(&self, link: &Path) -> Result<String> {
         let l = link.to_string_lossy().to_string();
+        let claude_json = crate::config::env("CLAUDE_JSON")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude.json"));
+        if claude_json.exists() {
+            let _ = json_remove_server(&claude_json, "mcpServers.agentmux");
+        }
         let _ = run(&["mcp", "remove", "agentmux", "--scope", "user"]);
         let _ = run(&["mcp", "remove", "meshbot", "--scope", "user"]);
         run(&["mcp", "add", "--scope", "user", "meshbot", "--", &l, "mcp", "--agent", "claude"])?;

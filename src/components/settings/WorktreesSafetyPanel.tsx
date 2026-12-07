@@ -98,13 +98,13 @@ export default function WorktreesSafetyPanel({
           {
             key: "worktree.default_enabled",
             title: "Isolate approved edits in per-thread git worktrees",
-            desc: "Approved agent runs edit inside ~/.meshbot/worktrees/ on branch agentmux/<thread> with commit/push blocked.",
+            desc: "Approved agent runs edit inside ~/.meshbot/worktrees/ on branch meshbot/<thread> with commit/push blocked.",
             def: true,
           },
           {
             key: "worktree.run_project_check",
-            title: "Run .agentmux/check after editing turns",
-            desc: "Automatically execute the repository's .agentmux/check hook on changed files before reporting completion.",
+            title: "Run .meshbot/check after editing turns",
+            desc: "Automatically execute the repository's .meshbot/check hook on changed files before reporting completion.",
             def: true,
           },
           {

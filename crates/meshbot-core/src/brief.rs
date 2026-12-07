@@ -99,7 +99,7 @@ pub fn build(vault: &Vault, t: &Value, room: &Value, allow_edits: bool) -> Resul
     // ── stable prefix ──
     let mut prefix = clip(
         &format!(
-            "You are @{to}, woken by AgentMux in room \"{}\" (workspace {ws}), thread \"{thread}\".{}",
+            "You are @{to}, woken by MeshBot in room \"{}\" (workspace {ws}), thread \"{thread}\".{}",
             room["title"].as_str().unwrap_or(""),
             if allow_edits {
                 " Leave all edits unstaged for user review: NEVER run git commit or git push."

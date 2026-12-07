@@ -252,10 +252,12 @@ impl Provider for Hermes {
                     .as_mapping()?
                     .get(serde_yaml_ng::Value::String("mcp_servers".into()))?
                     .as_mapping()?;
-                Some(
-                    s.get(serde_yaml_ng::Value::String("meshbot".into())).is_some_and(|e| e.is_mapping())
-                        || s.get(serde_yaml_ng::Value::String("agentmux".into())).is_some_and(|e| e.is_mapping()),
-                )
+                let m = s.get(serde_yaml_ng::Value::String("meshbot".into()))?.as_mapping()?;
+                let cmd_ok = m
+                    .get(serde_yaml_ng::Value::String("command".into()))
+                    .and_then(|c| c.as_str())
+                    .is_none_or(|c| !c.contains(".agentmux"));
+                Some(cmd_ok)
             })
             .unwrap_or(false)
     }
@@ -457,7 +459,7 @@ async fn ping_hermes(
         return finish(
             "not_configured",
             true,
-            format!("Hermes ready ({active}), but AgentMux MCP is not registered in {}", cfg_file.display()),
+            format!("Hermes ready ({active}), but MeshBot MCP is not registered in {}", cfg_file.display()),
         );
     }
 

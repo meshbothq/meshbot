@@ -28,13 +28,13 @@ async fn ping_detects_auth_error_broken_binary_waiting_and_preflight_blocks_send
         r#"if [ "$1" = "auth" ] && [ "$2" = "status" ]; then echo '{"loggedIn":false,"authMethod":"none"}'; exit 0; fi; exit 1"#,
     );
     let claude_json = home.join("claude.json");
-    std::fs::write(&claude_json, r#"{"mcpServers":{"agentmux":{}}}"#).unwrap();
+    std::fs::write(&claude_json, r#"{"mcpServers":{"meshbot":{}}}"#).unwrap();
 
     // Fake opencode that crashes / exits non-zero (broken binary)
     let fake_opencode = bin_dir.join("opencode");
     write_exec(&fake_opencode, r#"echo "killed" >&2; exit 137"#);
     let opencode_cfg = home.join("opencode.json");
-    std::fs::write(&opencode_cfg, r#"{"mcp":{"servers":{"agentmux":{"type":"local","command":["agentmux","mcp","--agent","opencode"]}}}}"#).unwrap();
+    std::fs::write(&opencode_cfg, r#"{"mcp":{"servers":{"meshbot":{"type":"local","command":["meshbot","mcp","--agent","opencode"]}}}}"#).unwrap();
 
     // Fake cursor that is healthy
     let fake_cursor = bin_dir.join("cursor-agent");

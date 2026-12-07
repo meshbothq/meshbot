@@ -218,8 +218,8 @@ impl Core {
         }
         let name = self.vault.agent_name(to);
         Some(format!(
-            "Sorry for the wait: {name} can't be woken automatically. It only reads AgentMux when the user opens it, \
-             so AgentMux has asked the user to open {name} and paste a prompt telling it to answer. Your question is \
+            "Sorry for the wait: {name} can't be woken automatically. It only reads MeshBot when the user opens it, \
+             so MeshBot has asked the user to open {name} and paste a prompt telling it to answer. Your question is \
              saved in its inbox and you'll get the answer here when it replies (check with mesh_get_reply or mesh_updates). \
              Tell your user this if they're waiting; you can queue more questions for {name} in the meantime."
         ))
@@ -263,7 +263,7 @@ impl Core {
         let text = format!("Agent renamed: \"{old}\" is now \"{new}\" (by {who}). Its address @{id} is unchanged.");
         let mut told: Vec<String> = vec![];
         for (sess, room) in self.vault.agent_sessions(id)? {
-            let msg = self.vault.add_message(&sess, &room, "agentmux", Some("all"), "system", &text, None, None)?;
+            let msg = self.vault.add_message(&sess, &room, "meshbot", Some("all"), "system", &text, None, None)?;
             self.emit("message", msg);
             for m in self.vault.session_members(&sess)? {
                 if m != by && !told.contains(&m) {
@@ -283,7 +283,7 @@ impl Core {
         let webhook = self.vault.providers()?.into_iter().find(|p| p["id"] == id).is_some_and(|p| p["wakeKind"] == "webhook");
         if webhook && by != id {
             if let (Ok(rt), Ok((url, key))) = (tokio::runtime::Handle::try_current(), webhook::load(&self.vault, id)) {
-                let ctx = format!("meshbot_notice\nFor: @{id}\n\nYou were renamed in AgentMux: you are now \"{new}\" (address @{id} unchanged). Use this name from now on; no mesh_reply is needed.\n");
+                let ctx = format!("meshbot_notice\nFor: @{id}\n\nYou were renamed in MeshBot: you are now \"{new}\" (address @{id} unchanged). Use this name from now on; no mesh_reply is needed.\n");
                 let core = self.clone();
                 rt.spawn(async move {
                     if webhook::post(&url, &key, &ctx).await.is_ok() {
@@ -300,7 +300,7 @@ impl Core {
     /// Headless CLI runs start fresh each time, so they get it on their next turn instead.
     fn announce(self: &Arc<Self>, room: &str, text: &str, by: &str) -> Result<()> {
         for sess in self.vault.session_ids(room)? {
-            let msg = self.vault.add_message(&sess, room, "agentmux", Some("all"), "system", text, None, None)?;
+            let msg = self.vault.add_message(&sess, room, "meshbot", Some("all"), "system", text, None, None)?;
             self.emit("message", msg);
         }
         let members: Vec<String> = self.vault.room_members(room)?.into_iter().filter(|m| m != by && m != "user").collect();
@@ -878,7 +878,7 @@ impl Core {
         }
         Ok(json!({"status": "answered_from_record", "thread": title, "session": session, "answer": parts.join("; "),
                   "result": result, "latestAttempt": latest,
-                  "note": "Answered from AgentMux's record of this thread; no agent was woken. Say \"run it again\" for a fresh check."}))
+                  "note": "Answered from MeshBot's record of this thread; no agent was woken. Say \"run it again\" for a fresh check."}))
     }
 
     fn wants_worktree(&self, t: &Value) -> bool {
@@ -1107,7 +1107,7 @@ impl Core {
                 }
             }
         } else if allow {
-            prompt.push_str("\n(You are editing in-place in the room workspace. AgentMux snapshots your changes for review in Changes: NEVER run git commit or git push — leave all edits unstaged.)\n");
+            prompt.push_str("\n(You are editing in-place in the room workspace. MeshBot snapshots your changes for review in Changes: NEVER run git commit or git push — leave all edits unstaged.)\n");
         }
 
         let snap_mode = if checkout.is_some() { "worktree" } else { "inplace" };
@@ -1513,7 +1513,7 @@ impl Core {
                     }
                 }
             } else {
-                prompt.push_str("\n(You are editing in-place in the room workspace. AgentMux snapshots your changes for review in Changes: NEVER run git commit or git push — leave all edits unstaged.)\n");
+                prompt.push_str("\n(You are editing in-place in the room workspace. MeshBot snapshots your changes for review in Changes: NEVER run git commit or git push — leave all edits unstaged.)\n");
             }
         }
         let mut effective_link = link.clone();
@@ -1765,7 +1765,7 @@ impl Core {
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(secs)).await;
                     let msg = format!(
-                        "{name} accepted the webhook{} but has not called mesh_reply within {secs}s. A late answer will still be delivered here. If none arrives, check that the routine's instructions tell it to call mesh_reply and that AgentMux is connected in Grok Bot.",
+                        "{name} accepted the webhook{} but has not called mesh_reply within {secs}s. A late answer will still be delivered here. If none arrives, check that the routine's instructions tell it to call mesh_reply and that MeshBot is connected in Grok Bot.",
                         run.map(|r| format!(" (run {r})")).unwrap_or_default()
                     );
                     let _ = core.finish(&tid, "expired", &msg, None);
@@ -2006,7 +2006,7 @@ impl Core {
             }
         }
         let kind = if status == "answered" { "a2a_reply" } else { "system" };
-        let sender = if status == "answered" { to.as_str() } else { "agentmux" };
+        let sender = if status == "answered" { to.as_str() } else { "meshbot" };
         let body = match status {
             "answered" => text.to_string(),
             "expired" => format!("@{to} has not answered yet: {text}"),
@@ -2351,12 +2351,12 @@ impl Core {
                         if self.vault.effect_requeue(id, old.as_deref()).unwrap_or(false) {
                             rt.spawn(self.clone().drive_dispatch(id, ticket));
                         }
-                    } else if self.vault.effect_abandon(id, old.as_deref(), "AgentMux stopped while this run was in progress; its result is unknown").unwrap_or(false) {
-                        let _ = self.finish(&ticket, "expired", "AgentMux stopped while this was being worked on, so the result is unknown. Ask again (a late answer is still accepted).", None);
+                    } else if self.vault.effect_abandon(id, old.as_deref(), "MeshBot stopped while this run was in progress; its result is unknown").unwrap_or(false) {
+                        let _ = self.finish(&ticket, "expired", "MeshBot stopped while this was being worked on, so the result is unknown. Ask again (a late answer is still accepted).", None);
                     }
                 }
                 _ => {
-                    let _ = self.vault.effect_abandon(id, old.as_deref(), "AgentMux stopped while sending this; not sent again in case it went out");
+                    let _ = self.vault.effect_abandon(id, old.as_deref(), "MeshBot stopped while sending this; not sent again in case it went out");
                 }
             }
             n += 1;
@@ -2391,7 +2391,7 @@ impl Core {
             };
             let Ok(made) = chrono::DateTime::parse_from_rfc3339(made) else { continue };
             if (now - made.with_timezone(&chrono::Utc)).num_seconds() > window as i64 + grace_secs {
-                let msg = "No answer arrived and the wake isn't running (AgentMux may have restarted). Ask again.";
+                let msg = "No answer arrived and the wake isn't running (MeshBot may have restarted). Ask again.";
                 if self.finish(id, "expired", msg, None).unwrap_or(false) {
                     n += 1;
                 }
@@ -2552,7 +2552,7 @@ impl Core {
                 Some(reason) => format!("@{} rejected the plan: {reason}", ctx.agent),
                 None => format!("@{} rejected the plan.", ctx.agent),
             };
-            let msg = self.vault.add_message(&sess, &room, "agentmux", None, "system", &note, None, None)?;
+            let msg = self.vault.add_message(&sess, &room, "meshbot", None, "system", &note, None, None)?;
             self.emit("message", msg);
             let _ = self.vault.export_markdown(&room);
             return Ok(json!({

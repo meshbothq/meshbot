@@ -46,7 +46,7 @@ async fn open(agent: &str, init: Option<&Value>, patient: bool) -> Result<Conn> 
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    Err(last.unwrap_or_else(|| anyhow::anyhow!("AgentMux is not reachable")))
+    Err(last.unwrap_or_else(|| anyhow::anyhow!("MeshBot is not reachable")))
 }
 
 /// What the agent sees for a request AgentMux couldn't finish.

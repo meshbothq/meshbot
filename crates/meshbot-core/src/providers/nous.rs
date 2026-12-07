@@ -74,7 +74,7 @@ impl Provider for Nous {
     }
 
     fn install(&self, _link: &Path) -> Result<String> {
-        Ok("Nous Portal runs directly via AgentMux's native API runner — sign in via OAuth or save a Portal API key.".into())
+        Ok("Nous Portal runs directly via MeshBot's native API runner — sign in via OAuth or save a Portal API key.".into())
     }
 
     fn uninstall(&self) -> Result<String> {

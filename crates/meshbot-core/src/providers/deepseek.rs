@@ -58,7 +58,7 @@ impl Provider for DeepSeek {
     }
 
     fn install(&self, _link: &Path) -> Result<String> {
-        Ok("DeepSeek runs directly via AgentMux's native API runner — paste your API key.".into())
+        Ok("DeepSeek runs directly via MeshBot's native API runner — paste your API key.".into())
     }
 
     fn uninstall(&self) -> Result<String> {

@@ -149,7 +149,10 @@ impl Provider for Cursor {
         std::fs::read_to_string(config_path())
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .map(|v| v["mcpServers"]["meshbot"].is_object() || v["mcpServers"]["agentmux"].is_object())
+            .map(|v| {
+                let m = &v["mcpServers"]["meshbot"];
+                m.is_object() && m["command"].as_str().is_none_or(|c| !c.contains(".agentmux"))
+            })
             .unwrap_or(false)
     }
     fn install(&self, link: &Path) -> Result<String> {
@@ -236,7 +239,7 @@ async fn ping_cursor(vault: &crate::vault::Vault, profile_id: &str, configured: 
             if lower.contains("not logged in") || lower.contains("sign in") || lower.contains("expired") {
                 finish("auth_error", false, format!("{out} — run `cursor-agent login`"))
             } else if method == "cli" && !configured {
-                finish("not_configured", true, "Cursor CLI ready, but AgentMux MCP is not registered in ~/.cursor/mcp.json".into())
+                finish("not_configured", true, "Cursor CLI ready, but MeshBot MCP is not registered in ~/.cursor/mcp.json".into())
             } else {
                 let line = out.lines().next().unwrap_or("Cursor CLI ready").trim().to_string();
                 finish("online", true, if line.is_empty() { "Cursor CLI ready".into() } else { line })
@@ -555,7 +558,7 @@ async fn fetch_cursor_usage(vault: &crate::vault::Vault, profile_id: &str) -> Pr
         status: "unavailable".into(),
         source: "local_only".into(),
         fetched_at: chrono::Utc::now().to_rfc3339(),
-        note: Some("Could not fetch Cursor period usage (check Cursor login or network); showing AgentMux local run stats.".into()),
+        note: Some("Could not fetch Cursor period usage (check Cursor login or network); showing MeshBot local run stats.".into()),
         windows: Vec::new(),
         local,
     }

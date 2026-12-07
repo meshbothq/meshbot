@@ -20,7 +20,7 @@ impl Provider for Grok {
         }
     }
     fn detect(&self) -> (bool, String) {
-        (Path::new("/Applications/Grok Bot.app").exists(), "Grok Bot app (add AgentMux in its MCP settings)".into())
+        (Path::new("/Applications/Grok Bot.app").exists(), "Grok Bot app (add MeshBot in its MCP settings)".into())
     }
     fn configured(&self) -> bool {
         false
@@ -32,7 +32,7 @@ impl Provider for Grok {
         ))
     }
     fn uninstall(&self) -> Result<String> {
-        Ok("Remove the AgentMux server in that app's MCP settings.".into())
+        Ok("Remove the MeshBot server in that app's MCP settings.".into())
     }
     fn fetch_usage<'a>(
         &'a self,
@@ -52,7 +52,7 @@ impl Provider for Grok {
                 status: "ok".into(),
                 source: "local_only".into(),
                 fetched_at: chrono::Utc::now().to_rfc3339(),
-                note: Some("xAI / Grok Bot does not expose a subscription quota endpoint over MCP; showing AgentMux hourly ask budget and ticket activity.".into()),
+                note: Some("xAI / Grok Bot does not expose a subscription quota endpoint over MCP; showing MeshBot hourly ask budget and ticket activity.".into()),
                 windows: vec![
                     UsageWindow {
                         id: "hourly_asks".into(),
@@ -116,7 +116,7 @@ impl Provider for Grok {
                 Err(e) => (
                     "auth_error",
                     false,
-                    format!("Webhook key unreachable ({e}) — re-save key in Bot settings or run signed AgentMux.app"),
+                    format!("Webhook key unreachable ({e}) — re-save key in Bot settings or run signed MeshBot.app"),
                 ),
                 Ok(None) => (
                     "not_configured",
@@ -133,7 +133,7 @@ impl Provider for Grok {
                 }
             }
         } else if registered {
-            ("inbox_only", true, "No webhook URL — polls AgentMux inbox when active".into())
+            ("inbox_only", true, "No webhook URL — polls MeshBot inbox when active".into())
         } else {
             ("inbox_only", true, "Inbox ready — waiting for Grok Bot's first MCP connection".into())
         };

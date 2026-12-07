@@ -201,12 +201,15 @@ async fn main() -> Result<()> {
             if bind_all {
                 unsafe { std::env::set_var("MESHBOT_BIND_ALL", "1") };
             }
+            if let Ok(link) = connectors::ensure_bin_link() {
+                connectors::migrate_legacy_mcp(&link);
+            }
             let core = Core::new()?;
             if web {
                 let gw = Gateway::new(core.clone());
                 if let Ok(tok) = gw.owner_token() {
                     let tail = if tok.len() >= 6 { &tok[tok.len() - 6..] } else { &tok };
-                    eprintln!("Web UI enabled on http://127.0.0.1:{} (owner token …{tail}; run `agentmux web-token` to view full token)", meshbot_core::gateway::port());
+                    eprintln!("Web UI enabled on http://127.0.0.1:{} (owner token …{tail}; run `meshbot web-token` to view full token)", meshbot_core::gateway::port());
                 }
             }
             meshbot_core::service::run_headless(core).await
@@ -434,9 +437,10 @@ async fn wait_for_daemon(secs: u64) -> bool {
 }
 
 async fn init(no_service: bool, no_connect: bool) -> Result<()> {
-    println!("Setting up AgentMux on this Mac\n");
+    println!("Setting up MeshBot on this Mac\n");
     let bin = connectors::ensure_bin_link()?;
-    println!("✓ agentmux available at {}", bin.display());
+    println!("✓ meshbot available at {}", bin.display());
+    connectors::migrate_legacy_mcp(&bin);
 
     if !no_connect {
         let ids: Vec<String> = meshbot_core::providers::all().iter().filter(|p| p.caps().wake == "cli").map(|p| p.info().id).collect();
@@ -456,22 +460,22 @@ async fn init(no_service: bool, no_connect: bool) -> Result<()> {
 
     let _ = std::fs::remove_file(config::paused_marker());
     if no_service {
-        println!("· login service skipped; run `agentmux daemon` to start AgentMux");
+        println!("· login service skipped; run `meshbot daemon` to start MeshBot");
     } else if UnixStream::connect(config::socket_path()).await.is_ok() && !service_mac::loaded() {
         // The desktop app is already serving; the service still installs and stands by behind it.
         service_mac::install(&bin)?;
-        println!("✓ background service installed (the AgentMux app is running and serving for now)");
+        println!("✓ background service installed (the MeshBot app is running and serving for now)");
     } else {
         service_mac::install(&bin)?;
         if wait_for_daemon(10).await {
-            println!("✓ AgentMux is running and will start at login");
+            println!("✓ MeshBot is running and will start at login");
         } else {
             println!("✗ the service was installed but didn't start; see {}", config::home().join("logs/daemon.log").display());
         }
     }
 
     println!(
-        "\nNext:\n  1. Restart Cursor, Claude Code and Codex so they load AgentMux.\n  2. In any of them, try: \"Use the agentmux tool mux_contacts and tell me who is connected.\"\n  3. Grok bots: agentmux bot add \"My Bot\", then agentmux tunnel start (see agentmux bot --help).\n\nagentmux status shows what's running. agentmux stop turns everything off."
+        "\nNext:\n  1. Restart Cursor, Claude Code and Codex so they load MeshBot.\n  2. In any of them, try: \"Use the meshbot tool mesh_contacts and tell me who is connected.\"\n  3. Grok bots: meshbot bot add \"My Bot\", then meshbot tunnel start (see meshbot bot --help).\n\nmeshbot status shows what's running. meshbot stop turns everything off."
     );
     Ok(())
 }

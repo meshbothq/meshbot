@@ -1,24 +1,24 @@
 //! Chat hooks: agents whose chat client runs a command on each message (Claude Code's
-//! UserPromptSubmit, Gemini CLI's BeforeAgent) and when a chat starts. AgentMux uses them to
+//! UserPromptSubmit, Gemini CLI's BeforeAgent) and when a chat starts. MeshBot uses them to
 //!  * put late replies and notices into the same chat, on the user's next message;
 //!  * remember which chat is active in which folder, so its questions continue its own thread;
-//!  * tell a chat, when it (re)starts, which AgentMux thread it's on and where that stands.
+//!  * tell a chat, when it (re)starts, which MeshBot thread it's on and where that stands.
 
 use super::*;
 
-/// Session ids AgentMux gives the headless runs it starts (where the client lets us choose one,
+/// Session ids MeshBot gives the headless runs it starts (where the client lets us choose one,
 /// like Gemini CLI's `--session-id`). Clients that sanitize hook environments (Gemini) hide
-/// AGENTMUX_TICKET from the hook, so this prefix is how a hook recognises AgentMux's own runs.
+/// AGENTMUX_TICKET from the hook, so this prefix is how a hook recognises MeshBot's own runs.
 pub const WAKE_SESSION_PREFIX: &str = "a6e7c0de-";
 
-/// A fresh session id marked as an AgentMux wake.
+/// A fresh session id marked as an MeshBot wake.
 pub fn wake_session_id() -> String {
     format!("{WAKE_SESSION_PREFIX}{}", &uuid::Uuid::new_v4().to_string()[9..])
 }
 
 /// How one client wires its hooks.
 pub struct HookSpec {
-    /// AgentMux agent id ("claude", "gemini").
+    /// MeshBot agent id ("claude", "gemini").
     pub agent: &'static str,
     /// Events to register: the per-message one and the chat-start one.
     pub events: &'static [&'static str],
@@ -118,9 +118,9 @@ impl HookEvent {
 }
 
 /// Run by the hook: remember which Claude chat is active in which folder (so questions it asks go
-/// to that chat's AgentMux thread), then return what to add to Claude's context, if anything.
+/// to that chat's MeshBot thread), then return what to add to Claude's context, if anything.
 pub fn on_hook(spec: &HookSpec, vault: &crate::Vault, ev: &HookEvent) -> Result<Option<String>> {
-    // AgentMux's own headless run: don't record it as a chat, and don't consume the user's updates.
+    // MeshBot's own headless run: don't record it as a chat, and don't consume the user's updates.
     if ev.chat.as_deref().is_some_and(|c| c.starts_with(WAKE_SESSION_PREFIX)) {
         return Ok(None);
     }
@@ -128,12 +128,12 @@ pub fn on_hook(spec: &HookSpec, vault: &crate::Vault, ev: &HookEvent) -> Result<
     if let (Some(chat), Some(cwd)) = (&ev.chat, &ev.cwd) {
         let root = crate::context::workspace_root(Path::new(cwd));
         vault.touch_thread(spec.agent, chat, &root.to_string_lossy())?;
-        // When a chat starts (or resumes), say which AgentMux thread it belongs to and where it stands.
+        // When a chat starts (or resumes), say which MeshBot thread it belongs to and where it stands.
         if ev.event == spec.start_event {
             if let Some(sess) = vault.thread_binding(spec.agent, chat)? {
                 if let (Some(room), Some(title)) = (vault.session_room(&sess)?, vault.session_title(&sess)?) {
                     let room_name = vault.room(&room)?.and_then(|r| r["title"].as_str().map(String::from)).unwrap_or_default();
-                    lead = format!("AgentMux: this chat is linked to the thread \"{room_name} › {title}\" (session {sess}). Questions you ask other agents from here continue it; mesh_brief gives its full context.\n");
+                    lead = format!("MeshBot: this chat is linked to the thread \"{room_name} › {title}\" (session {sess}). Questions you ask other agents from here continue it; mesh_brief gives its full context.\n");
                     if let Some(sum) = crate::memory::summary_of(vault, &sess)? {
                         let state: String = sum.lines().skip_while(|l| !l.contains("Current state")).skip(1).take_while(|l| !l.starts_with("## ")).collect::<Vec<_>>().join("\n");
                         if !state.trim().is_empty() {
@@ -160,7 +160,7 @@ pub fn updates_text(vault: &crate::Vault, agent: &str) -> Result<Option<String>>
         return Ok(None);
     }
     let clip = |s: &str, n: usize| if s.chars().count() > n { format!("{}…", s.chars().take(n).collect::<String>()) } else { s.to_string() };
-    let mut out = String::from("AgentMux: since your last message, other agents got back to you.\n");
+    let mut out = String::from("MeshBot: since your last message, other agents got back to you.\n");
     for u in &items {
         let who = u["withName"].as_str().unwrap_or("?");
         let t = u["ticket"].as_str().unwrap_or("");

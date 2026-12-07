@@ -66,7 +66,7 @@ export default function Starter({
   const q = question.trim() || `what's the status of ${room.title}?`;
   const to = agentMeta(target);
   const other = pool.find((id) => id !== from && id !== target);
-  const base = `Use the agentmux tool mesh_ask_peer with room "${room.id}" to ask ${target}: "${q}"`;
+  const base = `Use the meshbot tool mesh_ask_peer with room "${room.id}" to ask ${target}: "${q}"`;
   const thenWho = third || other;
 
   return (
@@ -147,7 +147,7 @@ export default function Starter({
         />
         <CopyBlock
           label="See who you can reach"
-          text="Use the agentmux tool mesh_contacts and tell me who is connected."
+          text="Use the meshbot tool mesh_contacts and tell me who is connected."
         />
         {pool.length > 2 && (
           <div className="flex items-center gap-2 text-xs">

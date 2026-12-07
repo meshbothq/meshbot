@@ -61,7 +61,7 @@ impl BotHarness for NativeHarness {
     }
 
     fn health_hint(&self, _vault: &Vault, bot: &BotConfig) -> String {
-        format!("AgentMux Native Rust harness (primary: {})", bot.primary_provider)
+        format!("MeshBot Native Rust harness (primary: {})", bot.primary_provider)
     }
 }
 

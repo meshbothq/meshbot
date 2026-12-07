@@ -113,7 +113,7 @@ pub fn default_soul_for(bot: &BotConfig) -> String {
             name = bot.name
         ),
         _ => format!(
-            "# {name}\n\nYou are **{name}**, a collaborative team specialist inside AgentMux.\n",
+            "# {name}\n\nYou are **{name}**, a collaborative team specialist inside MeshBot.\n",
             name = bot.name
         ),
     }

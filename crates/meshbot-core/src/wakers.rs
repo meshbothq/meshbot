@@ -356,7 +356,7 @@ pub async fn run_spec_stream(
 }
 
 /// How to sign a CLI back in: (arguments to run it with, what the user does next). Keyed by the
-/// binary's file name; None when AgentMux doesn't know that CLI.
+/// binary's file name; None when MeshBot doesn't know that CLI.
 fn login_steps(cli: &str) -> Option<(Vec<&'static str>, &'static str)> {
     Some(match cli {
         "claude" => (vec!["auth", "login"], "finish signing in in your browser"),
@@ -445,7 +445,7 @@ pub fn login_hint(agent: &str, bin: &str, output: &str) -> Option<String> {
         Some((args, next)) => format!("open Terminal, run `{}`, then {next}", std::iter::once(cli.as_str()).chain(args).collect::<Vec<_>>().join(" ")),
         None => format!("sign in to `{cli}` again in Terminal"),
     };
-    Some(format!("@{agent}'s command-line login has expired, so AgentMux can't wake it. To fix: {how}. Then send the test ping again. (In the app: Edit {agent} → Sign in.)"))
+    Some(format!("@{agent}'s command-line login has expired, so MeshBot can't wake it. To fix: {how}. Then send the test ping again. (In the app: Edit {agent} → Sign in.)"))
 }
 
 /// The command that signs `agent`'s CLI back in, for the app's "Sign in" button: (binary, args,

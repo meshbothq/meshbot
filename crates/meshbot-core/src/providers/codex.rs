@@ -68,13 +68,10 @@ pub const AUTO_APPROVE_TOOLS: &[&str] = &[
 ];
 
 pub(crate) fn tool_approval_args() -> Vec<String> {
-    let mut out = Vec::with_capacity(AUTO_APPROVE_TOOLS.len() * 4);
+    let mut out = Vec::with_capacity(AUTO_APPROVE_TOOLS.len() * 2);
     for t in AUTO_APPROVE_TOOLS {
-        let mesh_t = t.strip_prefix("mesh_").map(|r| format!("mesh_{r}")).unwrap_or_else(|| (*t).to_string());
         out.push("-c".to_string());
-        out.push(format!("mcp_servers.meshbot.tools.{mesh_t}.approval_mode=\"approve\""));
-        out.push("-c".to_string());
-        out.push(format!("mcp_servers.agentmux.tools.{t}.approval_mode=\"approve\""));
+        out.push(format!("mcp_servers.meshbot.tools.{t}.approval_mode=\"approve\""));
     }
     out
 }
@@ -114,7 +111,8 @@ impl Provider for Codex {
             .and_then(|s| s.parse::<toml::Table>().ok())
             .is_some_and(|t| {
                 t.get("mcp_servers")
-                    .is_some_and(|m| m.get("meshbot").is_some() || m.get("agentmux").is_some())
+                    .and_then(|m| m.get("meshbot"))
+                    .is_some_and(|m| m.get("command").and_then(|v| v.as_str()).is_none_or(|c| !c.contains(".agentmux")))
             })
     }
     fn install(&self, link: &Path) -> Result<String> {
@@ -198,7 +196,7 @@ async fn ping_codex(vault: &crate::vault::Vault, profile_id: &str, configured: b
             if lower.contains("not logged in") || lower.contains("logged out") {
                 finish("auth_error", false, out)
             } else if method == "cli" && !configured {
-                finish("not_configured", true, "Codex CLI ready, but AgentMux MCP is not registered in ~/.codex/config.toml".into())
+                finish("not_configured", true, "Codex CLI ready, but MeshBot MCP is not registered in ~/.codex/config.toml".into())
             } else {
                 let line = out.lines().next().unwrap_or("Codex CLI ready").trim().to_string();
                 finish("online", true, if line.is_empty() { "Codex CLI ready".into() } else { line })
@@ -445,7 +443,7 @@ async fn fetch_codex_usage(vault: &crate::vault::Vault, profile_id: &str) -> Pro
         status: "unavailable".into(),
         source: "local_only".into(),
         fetched_at: chrono::Utc::now().to_rfc3339(),
-        note: Some("No active ChatGPT/Codex OAuth session or local rate-limit snapshot found; showing AgentMux local run stats.".into()),
+        note: Some("No active ChatGPT/Codex OAuth session or local rate-limit snapshot found; showing MeshBot local run stats.".into()),
         windows: Vec::new(),
         local,
     }

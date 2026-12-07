@@ -192,7 +192,7 @@ impl Provider for ManifestProvider {
     fn install(&self, link: &Path) -> Result<String> {
         let m = &self.0.mcp;
         if m.kind == "command" {
-            return self.run(&m.add, link).map(|_| format!("Registered 'agentmux' with {}.", self.0.name));
+            return self.run(&m.add, link).map(|_| format!("Registered 'meshbot' with {}.", self.0.name));
         }
         let entry = json!({"command": link.to_string_lossy(), "args": ["mcp", "--agent", self.0.id]});
         json_merge_server(&expand(m.path.as_deref().unwrap_or("")), m.key.as_deref().unwrap_or(""), entry, "Restart the app to load it.")
@@ -203,7 +203,7 @@ impl Provider for ManifestProvider {
             return self.run(&m.remove, &crate::config::bin_link());
         }
         json_remove_server(&expand(m.path.as_deref().unwrap_or("")), m.key.as_deref().unwrap_or(""))?;
-        Ok(format!("Removed 'agentmux' from {}", m.path.as_deref().unwrap_or("")))
+        Ok(format!("Removed 'meshbot' from {}", m.path.as_deref().unwrap_or("")))
     }
     /// Only with `read_only_args`: without them a read-only wake is just the ordinary command.
     fn enforces_read_only(&self) -> bool {

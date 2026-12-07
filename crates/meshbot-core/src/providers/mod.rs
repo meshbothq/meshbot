@@ -45,7 +45,7 @@ pub struct Capabilities {
     pub remote_access: bool,
     /// How a question wakes it: "cli" (headless run), "webhook" or "inbox" (it polls `mesh_inbox`).
     pub wake: &'static str,
-    /// Has a context hook that injects AgentMux updates into its own chat.
+    /// Has a context hook that injects MeshBot updates into its own chat.
     pub context_hook: bool,
     /// Default connection method for this family ("cli" | "isolated_cli" | "oauth" | "webhook" | "inbox").
     pub default_connection: &'static str,
@@ -58,7 +58,7 @@ pub struct WakeRequest<'a> {
     pub workspace: &'a str,
     pub allow_edits: bool,
     pub ticket: &'a str,
-    /// A session id AgentMux chose for this run ("" = the adapter decides), so it can resume the
+    /// A session id MeshBot chose for this run ("" = the adapter decides), so it can resume the
     /// same session for the thread's next question (`resume.rs`).
     pub session: &'a str,
     /// Optional per-task / per-plan model override (e.g. "gpt-5", "sonnet-4-thinking", "o3").
@@ -110,7 +110,7 @@ pub struct UsageWindow {
     pub scope: Option<String>,
 }
 
-/// Local AgentMux run telemetry aggregated from `am_run`.
+/// Local MeshBot run telemetry aggregated from `am_run`.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalUsageStats {
@@ -162,9 +162,9 @@ pub trait Provider: Send + Sync {
     fn caps(&self) -> Capabilities;
     /// (installed, detail) for the connect screen.
     fn detect(&self) -> (bool, String);
-    /// Is AgentMux registered as an MCP server in this agent?
+    /// Is MeshBot registered as an MCP server in this agent?
     fn configured(&self) -> bool;
-    /// Register AgentMux. `link` is the stable `~/.agentmux/bin/agentmux` path.
+    /// Register MeshBot. `link` is the stable `~/.agentmux/bin/agentmux` path.
     fn install(&self, link: &Path) -> Result<String>;
     fn uninstall(&self) -> Result<String>;
     /// The headless command to wake it, or None if it is woken another way.
@@ -211,7 +211,7 @@ pub trait Provider: Send + Sync {
                 status: "unsupported".into(),
                 source: "local_only".into(),
                 fetched_at: chrono::Utc::now().to_rfc3339(),
-                note: Some("Live remote quota API is not supported for this provider; showing AgentMux local run stats.".into()),
+                note: Some("Live remote quota API is not supported for this provider; showing MeshBot local run stats.".into()),
                 windows: Vec::new(),
                 local,
             }
@@ -235,9 +235,9 @@ pub trait Provider: Send + Sync {
             } else if !installed {
                 ("not_installed", false, detail)
             } else if !configured && method == "cli" {
-                ("not_configured", false, format!("Register AgentMux MCP in {}", info.name))
+                ("not_configured", false, format!("Register MeshBot MCP in {}", info.name))
             } else if caps.wake == "inbox" || method == "inbox" {
-                ("inbox_only", true, "Polls AgentMux inbox when active".into())
+                ("inbox_only", true, "Polls MeshBot inbox when active".into())
             } else {
                 ("online", true, detail)
             };
@@ -630,7 +630,7 @@ pub(crate) fn json_merge_server(path: &Path, key_path: &str, entry: Value, what:
     use anyhow::Context;
     let mut cfg: Value = if path.exists() {
         let raw = std::fs::read_to_string(path)?;
-        let bak = path.with_extension("json.agentmux.bak");
+        let bak = path.with_extension("json.meshbot.bak");
         if !bak.exists() {
             atomic_write(&bak, &raw)?; // 0600; the original may contain tokens
         }
@@ -648,13 +648,13 @@ pub(crate) fn json_merge_server(path: &Path, key_path: &str, entry: Value, what:
     }
     *cur = entry;
     atomic_write(path, &serde_json::to_string_pretty(&cfg)?)?;
-    Ok(format!("Added 'agentmux' to {} (backup: *.agentmux.bak). {what}", path.display()))
+    Ok(format!("Added 'meshbot' to {} (backup: *.meshbot.bak). {what}", path.display()))
 }
 
 pub(crate) fn json_remove_server(path: &Path, key_path: &str) -> Result<()> {
     let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
     let mut parts: Vec<&str> = key_path.split('.').collect();
-    let last = parts.pop().unwrap_or("agentmux");
+    let last = parts.pop().unwrap_or("meshbot");
     let mut cur = &mut cfg;
     for k in parts {
         cur = &mut cur[k];

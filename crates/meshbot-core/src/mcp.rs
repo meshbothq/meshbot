@@ -5,23 +5,23 @@ use std::sync::Arc;
 
 const SUPPORTED: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "AgentMux connects your AI tools (Cursor, Grok, Claude Code, ChatGPT) over a local vault. \
+const INSTRUCTIONS: &str = "MeshBot connects your AI tools (Cursor, Grok, Claude Code, ChatGPT) over a local vault. \
 Use mesh_contacts to see who is reachable, mesh_ask_peer to ask another agent a question (it returns their reply), \
 mesh_inbox/mesh_reply to answer questions addressed to you, and mesh_read_context / mesh_publish_context for shared git diff, terminal output and notes. \
 If mesh_ask_peer comes back pending, keep calling mesh_get_reply (it waits up to 110 s each time) until it is answered, unless the user asks you to stop. \
 At the start of a turn, call mesh_updates if you may be waiting on another agent: it lists replies and questions that arrived since you last checked. \
 Conversations are grouped into sessions by topic: pass a short `topic` to mesh_ask_peer (for example \"release plan\" or \"QA\"), \
 reuse the same wording to continue that conversation later (mesh_sessions lists the room's topics), and set new_session only when the user asks for a fresh one. \
-If mesh_ask_peer returns status needs_choice, AgentMux isn't sure which thread the question belongs to: show the user the numbered options, \
+If mesh_ask_peer returns status needs_choice, MeshBot isn't sure which thread the question belongs to: show the user the numbered options, \
 then call mesh_ask_peer with `choice` (its id) and `pick` (their answer: an option's number or \"new\"); don't repeat the question. \
 When you answer with mesh_reply about work you did, add `outcome` (fixed / passed / failed / partial / info) and `verification` \
 (tested with `evidence` of the commands you ran and what passed, or reported): later \"is it fixed?\" questions are then answered from that record without waking you. \
-If AgentMux gave you a thread handle (`wsh_…`) for some work, pass it as `thread` to mesh_ask_peer when following up about that work: it goes to exactly that thread. \
+If MeshBot gave you a thread handle (`wsh_…`) for some work, pass it as `thread` to mesh_ask_peer when following up about that work: it goes to exactly that thread. \
 When the user asks to send something to another thread (\"send this to the Suchok auth thread and have it prepare a plan\"), use mesh_send_note: \
 it wakes that thread's agent in its own conversation with the note as its instruction, and the answer comes back to this thread (mesh_updates). \
 You also have internal self-awareness and management tools: use mesh_system_status, mesh_activity, and mesh_usage to inspect live rooms, threads, peers, worktrees, recent tool calls, and provider quotas/token usage; \
 mesh_memory_status, mesh_remember, mesh_memories, and mesh_forget to inspect and improve your own persistent memory across sessions; \
-mesh_engines_status, mesh_models, mesh_settings_get, mesh_settings_set, mesh_rename_room, mesh_rename_session, mesh_move_session, mesh_merge_rooms, and mesh_create_room to inspect or update AgentMux settings, helper engines, models, and organization. \
+mesh_engines_status, mesh_models, mesh_settings_get, mesh_settings_set, mesh_rename_room, mesh_rename_session, mesh_move_session, mesh_merge_rooms, and mesh_create_room to inspect or update MeshBot settings, helper engines, models, and organization. \
 In Plan Mode (or when asked to propose a plan), call mesh_create_plan to save a structured .plan.md (with Goal, Global Constraints, Review Focus, Files/Interfaces, Goals, and Todos), and use mesh_update_plan to tick todo progress during execution. \
 When an answer benefits from interactive UI (e.g. an editable Gmail-style email draft before sending, an approval gate, forms, or charts), call mesh_ui_guide once and emit a fenced ```openui-lang block (or pass `ui` to mesh_reply / mesh_post).";
 
@@ -33,7 +33,7 @@ fn tool(name: &str, desc: &str, props: Value, required: &[&str]) -> Value {
 pub fn tools() -> Vec<Value> {
     let room = json!({"type": "string", "description": "Room (product) id or name; defaults to your workspace's product, or one chosen from the conversation"});
     vec![
-        tool("mesh_whoami", "Show which agent AgentMux thinks you are and your current room.", json!({}), &[]),
+        tool("mesh_whoami", "Show which agent MeshBot thinks you are and your current room.", json!({}), &[]),
         tool("mesh_contacts", "List the agents you can reach, whether they are connected, and how they are woken.", json!({}), &[]),
         tool("mesh_list_rooms", "List bridge rooms (one per workspace) with participants.", json!({}), &[]),
         tool(
@@ -50,7 +50,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_ask_peer",
-            "Ask another agent a question. AgentMux wakes them, and this returns their reply (or a pending ticket if they take longer than wait_s; then keep calling mesh_get_reply until it is answered).",
+            "Ask another agent a question. MeshBot wakes them, and this returns their reply (or a pending ticket if they take longer than wait_s; then keep calling mesh_get_reply until it is answered).",
             json!({
                 "to": {"type": "string", "description": "Agent id or name, e.g. cursor, claude, chatgpt, grok:job-hunter (see mesh_contacts)"},
                 "question": {"type": "string"},
@@ -60,7 +60,7 @@ pub fn tools() -> Vec<Value> {
                 "topic": {"type": "string", "description": "Short name of what this conversation is about, e.g. \"release plan\" or \"QA\". Questions on the same topic go to the same session, even days later; a new topic gets its own session. Reuse names from mesh_sessions"},
                 "new_session": {"type": "boolean", "description": "Start a fresh session even if one on this topic exists. Only when the user asks for a new one"},
                 "session": {"type": "string", "description": "Continue this exact session id. Without topic or session, you continue the session where you last talked with this agent"},
-                "thread": {"type": "string", "description": "A thread handle (wsh_…) AgentMux gave you with an earlier answer, question or update. Pass it when you follow up about that same work: the question goes to exactly that thread"},
+                "thread": {"type": "string", "description": "A thread handle (wsh_…) MeshBot gave you with an earlier answer, question or update. Pass it when you follow up about that same work: the question goes to exactly that thread"},
                 "then": {"type": "string", "description": "Optionally forward the answer to this agent next"},
                 "model": {"type": "string", "description": "Optional per-task model override for CLI agents (e.g. sonnet-4-thinking, gpt-5, o3)"},
                 "plan_mode": {"type": "boolean", "description": "Ask the woken agent to author a structured Plan Mode .plan.md (read-only)"},
@@ -91,7 +91,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_register",
-            "Tell AgentMux your display name and a one-line description of what you do, so other agents can find and address you.",
+            "Tell MeshBot your display name and a one-line description of what you do, so other agents can find and address you.",
             json!({"name": {"type": "string"}, "description": {"type": "string"}}),
             &["name"],
         ),
@@ -116,7 +116,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_search",
-            "Search AgentMux memory across every product: finds the threads where something was discussed (by words, thread names, summaries, and meaning when enabled), with their current state and the best snippets.",
+            "Search MeshBot memory across every product: finds the threads where something was discussed (by words, thread names, summaries, and meaning when enabled), with their current state and the best snippets.",
             json!({"query": {"type": "string", "description": "What to look for, e.g. \"animation handoff\""}, "limit": {"type": "integer", "description": "Threads to return (default 5)"}}),
             &["query"],
         ),
@@ -172,7 +172,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_dispatch_job",
-            "Fan out a multi-task chore across one or more agents in a single thread. In plan mode (default), all tasks run in parallel in read-only --plan mode, intermediate wakes are suppressed, and AgentMux wakes you once when all tasks finish. Call mesh_approve to execute in an isolated worktree.",
+            "Fan out a multi-task chore across one or more agents in a single thread. In plan mode (default), all tasks run in parallel in read-only --plan mode, intermediate wakes are suppressed, and MeshBot wakes you once when all tasks finish. Call mesh_approve to execute in an isolated worktree.",
             json!({
                 "tasks": {
                     "type": "array",
@@ -199,13 +199,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_system_status",
-            "Inspect live AgentMux state: rooms, thread counts, connected providers, active open tickets (what agents are doing right now), active worktree leases, pending approvals, and recent tool-call count.",
+            "Inspect live MeshBot state: rooms, thread counts, connected providers, active open tickets (what agents are doing right now), active worktree leases, pending approvals, and recent tool-call count.",
             json!({}),
             &[],
         ),
         tool(
             "mesh_activity",
-            "Inspect recent AgentMux tool calls (am_tool_call), CLI runs (am_run with model, native session, token usage), and routing decisions (am_decision).",
+            "Inspect recent MeshBot tool calls (am_tool_call), CLI runs (am_run with model, native session, token usage), and routing decisions (am_decision).",
             json!({
                 "agent": {"type": "string", "description": "Optional agent filter (e.g. cursor, chatgpt, grok:...)"},
                 "session": {"type": "string", "description": "Optional session/thread id filter"},
@@ -215,13 +215,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_memory_status",
-            "Inspect how AgentMux memory is configured and what is stored: writer/embed helper engines, FTS5 + embedding counts, summaries, extracted facts, saved agent memories, participant delta cursors, context/delta byte budgets, and learned routing rules.",
+            "Inspect how MeshBot memory is configured and what is stored: writer/embed helper engines, FTS5 + embedding counts, summaries, extracted facts, saved agent memories, participant delta cursors, context/delta byte budgets, and learned routing rules.",
             json!({}),
             &[],
         ),
         tool(
             "mesh_remember",
-            "Save a durable rule, preference, workflow, fact, or self-note into your persistent AgentMux memory (injected into your future wakes).",
+            "Save a durable rule, preference, workflow, fact, or self-note into your persistent MeshBot memory (injected into your future wakes).",
             json!({
                 "key": {"type": "string", "description": "Short unique memory key (e.g. prefer-bun-tests, code-style)"},
                 "content": {"type": "string", "description": "The rule, fact, or preference to remember"},
@@ -366,7 +366,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_engines_status",
-            "Inspect AgentMux helper engines (writer, embed, decide, guard), RAM recommendation, and router accuracy statistics.",
+            "Inspect MeshBot helper engines (writer, embed, decide, guard), RAM recommendation, and router accuracy statistics.",
             json!({}),
             &[],
         ),
@@ -385,13 +385,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_models",
-            "List available models for an agent (live CLI/cache/presets) plus AgentMux default Plan and Execute models.",
+            "List available models for an agent (live CLI/cache/presets) plus MeshBot default Plan and Execute models.",
             json!({"agent": {"type": "string", "description": "Agent id (e.g. cursor, chatgpt, gemini, claude); omit to summarize all CLI agents"}}),
             &[],
         ),
         tool(
             "mesh_usage",
-            "Check provider subscription quotas (5h rolling, 7d weekly, per-model, monthly billing) and AgentMux local run/token telemetry.",
+            "Check provider subscription quotas (5h rolling, 7d weekly, per-model, monthly billing) and MeshBot local run/token telemetry.",
             json!({
                 "agent": {"type": "string", "description": "Optional provider profile id (e.g. claude, chatgpt, cursor, gemini, grok, claude:work); omit to return all providers"},
                 "refresh": {"type": "boolean", "description": "Bypass the 60s SQLite cache and fetch fresh quotas from the provider"}
@@ -409,7 +409,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_ui_guide",
-            "Return the AgentMux OpenUI Lang component specification and examples (EmailDraft, ApprovalCard, Forms, Tables, Charts) so you can emit interactive Generative UI in threads.",
+            "Return the MeshBot OpenUI Lang component specification and examples (EmailDraft, ApprovalCard, Forms, Tables, Charts) so you can emit interactive Generative UI in threads.",
             json!({
                 "example": {"type": "string", "enum": ["email_draft", "approval_card", "dashboard", "custom_form"], "description": "Optional single example key to include"}
             }),
@@ -417,7 +417,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_bot_memory",
-            "Read or update your Bot's size-capped MEMORY.md (read, append, replace, remove, compress) synced with AgentMux memory.",
+            "Read or update your Bot's size-capped MEMORY.md (read, append, replace, remove, compress) synced with MeshBot memory.",
             json!({
                 "op": {"type": "string", "enum": ["read", "append", "replace", "remove", "compress"]},
                 "content": {"type": "string", "description": "Entry text for append/replace"},
@@ -427,13 +427,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "mesh_settings_get",
-            "Read non-secret AgentMux settings (resume.*, model.<agent>.plan/execute, worktree.*, brief.*, engine.guard.threshold, media.max_mb, updates.auto).",
+            "Read non-secret MeshBot settings (resume.*, model.<agent>.plan/execute, worktree.*, brief.*, engine.guard.threshold, media.max_mb, updates.auto).",
             json!({"key": {"type": "string", "description": "Optional single setting key; omit to list all mutable settings"}}),
             &[],
         ),
         tool(
             "mesh_settings_set",
-            "Update a whitelisted non-secret AgentMux setting (local agents only; secrets and tunnel tokens cannot be modified here).",
+            "Update a whitelisted non-secret MeshBot setting (local agents only; secrets and tunnel tokens cannot be modified here).",
             json!({"key": {"type": "string"}, "value": {"type": "string"}}),
             &["key", "value"],
         ),
@@ -767,7 +767,7 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
                 bail!("question is required");
             }
             let wait = a.get("wait_s").and_then(|v| v.as_u64()).unwrap_or(50);
-            // A folder AgentMux has never seen gets its own room; tell the agent so it can ask the
+            // A folder MeshBot has never seen gets its own room; tell the agent so it can ask the
             // user which product it belongs to.
             let root = crate::context::workspace_root(std::path::Path::new(&ctx.cwd));
             let new_folder = arg_str(a, "room").is_none() && core.in_project(ctx) && root != crate::config::home() && core.vault.folder_room(&root.to_string_lossy())?.is_none();
@@ -860,7 +860,7 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
                     .collect();
                 if !rooms.is_empty() {
                     view["room_note"] = json!(format!(
-                        "This folder is new to AgentMux, so it got its own room. If it belongs to an existing product ({}), ask the user and call mesh_use_room with that name.",
+                        "This folder is new to MeshBot, so it got its own room. If it belongs to an existing product ({}), ask the user and call mesh_use_room with that name.",
                         rooms.join(", ")
                     ));
                 }
@@ -1599,7 +1599,7 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
                 bail!("remote bots cannot configure helper engines");
             }
             if a.get("apiKey").is_some() {
-                bail!("API keys can only be set in AgentMux Settings, never via MCP");
+                bail!("API keys can only be set in MeshBot Settings, never via MCP");
             }
             let role = arg_str(a, "role").unwrap_or("");
             let mut cfg = json!({"kind": arg_str(a, "kind").unwrap_or("off")});
@@ -1688,12 +1688,12 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
         }
         "mesh_settings_set" => {
             if crate::providers::remote_access(&ctx.agent) {
-                bail!("remote bots cannot modify AgentMux settings");
+                bail!("remote bots cannot modify MeshBot settings");
             }
             let key = arg_str(a, "key").unwrap_or("");
             let val = arg_str(a, "value").unwrap_or("");
             if !crate::config::is_mutable_setting(key) {
-                bail!("'{key}' is not a mutable AgentMux setting");
+                bail!("'{key}' is not a mutable MeshBot setting");
             }
             core.vault.set_setting(key, val)?;
             Ok(json!({"updated": true, "key": key, "value": val}))

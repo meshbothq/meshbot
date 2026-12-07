@@ -119,3 +119,40 @@ pub fn adopt_context_hooks(vault: &crate::Vault) {
         let _ = vault.set_setting(&key, "1");
     }
 }
+
+/// Automatically migrate any connected provider whose config still registers the legacy `agentmux`
+/// MCP server, `.agentmux` binary path, or `.agentmux` hook onto `meshbot` (`~/.meshbot/bin/meshbot`).
+pub fn migrate_legacy_mcp(link: &Path) {
+    if crate::config::env_os("HOME").is_some() {
+        return;
+    }
+    let Some(home) = dirs::home_dir() else {
+        return;
+    };
+    let checks: &[(&str, &[&str])] = &[
+        ("cursor", &[".cursor/mcp.json"]),
+        ("claude", &[".claude.json", ".claude/settings.json"]),
+        ("chatgpt", &[".codex/config.toml"]),
+        ("gemini", &[".gemini/settings.json"]),
+        ("opencode", &[".config/opencode/opencode.json"]),
+        ("hermes", &[".hermes/config.yaml"]),
+        ("claude-desktop", &["Library/Application Support/Claude/claude_desktop_config.json"]),
+    ];
+    for (id, rels) in checks {
+        let has_legacy = rels.iter().any(|rel| {
+            let p = home.join(rel);
+            std::fs::read_to_string(&p)
+                .map(|raw| raw.contains("\"agentmux\"") || raw.contains("[mcp_servers.agentmux") || raw.contains(".agentmux/bin/"))
+                .unwrap_or(false)
+        });
+        if !has_legacy {
+            continue;
+        }
+        if let Some(p) = crate::providers::get(id) {
+            match p.install(link) {
+                Ok(msg) => tracing::info!("migrated legacy agentmux MCP for @{id} -> meshbot: {msg}"),
+                Err(e) => tracing::warn!("could not migrate legacy agentmux MCP for @{id}: {e}"),
+            }
+        }
+    }
+}

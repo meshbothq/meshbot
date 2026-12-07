@@ -114,22 +114,22 @@ pub fn write_thinking_system_settings(base_model: Option<&str>, effort: &str, ta
     Ok(path)
 }
 
-/// Policy TOML passed via `--policy` so headless Gemini CLI keeps AgentMux MCP tools
+/// Policy TOML passed via `--policy` so headless Gemini CLI keeps MeshBot MCP tools
 /// enabled even during read-only runs (Gemini's built-in `plan` mode strips MCP tools from the
 /// active toolset, whereas `--approval-mode default` + this policy blocks `write_file`, `replace`,
-/// and `run_shell_command` mechanically while allowing `mcpName = "agentmux"`).
+/// and `run_shell_command` mechanically while allowing `mcpName = "meshbot"`).
 pub(crate) fn policy_args(allow_edits: bool) -> Vec<String> {
     let dir = crate::config::home().join("policies");
     let _ = std::fs::create_dir_all(&dir);
     let (file, body) = if allow_edits {
         (
             dir.join("gemini-edit.toml"),
-            "[[rule]]\ntoolName = [\"write_file\", \"replace\", \"run_shell_command\"]\ndecision = \"allow\"\npriority = 600\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"meshbot\"\ndecision = \"allow\"\npriority = 600\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"agentmux\"\ndecision = \"allow\"\npriority = 600\n",
+            "[[rule]]\ntoolName = [\"write_file\", \"replace\", \"run_shell_command\"]\ndecision = \"allow\"\npriority = 600\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"meshbot\"\ndecision = \"allow\"\npriority = 600\n",
         )
     } else {
         (
             dir.join("gemini-readonly.toml"),
-            "[[rule]]\ntoolName = [\"write_file\", \"replace\", \"run_shell_command\"]\ndecision = \"deny\"\npriority = 900\ndenyMessage = \"MeshBot read-only run: file edits and shell execution are disabled.\"\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"meshbot\"\ndecision = \"allow\"\npriority = 600\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"agentmux\"\ndecision = \"allow\"\npriority = 600\n",
+            "[[rule]]\ntoolName = [\"write_file\", \"replace\", \"run_shell_command\"]\ndecision = \"deny\"\npriority = 900\ndenyMessage = \"MeshBot read-only run: file edits and shell execution are disabled.\"\n\n[[rule]]\ntoolName = \"*\"\nmcpName = \"meshbot\"\ndecision = \"allow\"\npriority = 600\n",
         )
     };
     let _ = std::fs::write(&file, body);
@@ -167,7 +167,10 @@ impl Provider for Gemini {
         std::fs::read_to_string(settings_path())
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .is_some_and(|v| v["mcpServers"]["meshbot"].is_object() || v["mcpServers"]["agentmux"].is_object())
+            .is_some_and(|v| {
+                let m = &v["mcpServers"]["meshbot"];
+                m.is_object() && m["command"].as_str().is_none_or(|c| !c.contains(".agentmux"))
+            })
     }
     fn install(&self, link: &Path) -> Result<String> {
         let _ = json_remove_server(&settings_path(), "mcpServers.agentmux");
@@ -439,7 +442,7 @@ async fn fetch_gemini_usage(vault: &crate::vault::Vault, profile_id: &str) -> Pr
                 status: "unsupported".into(),
                 source: "local_only".into(),
                 fetched_at: chrono::Utc::now().to_rfc3339(),
-                note: Some("Google Code Assist quota buckets are unavailable for this personal Google account; showing AgentMux local run stats.".into()),
+                note: Some("Google Code Assist quota buckets are unavailable for this personal Google account; showing MeshBot local run stats.".into()),
                 windows: Vec::new(),
                 local,
             };
@@ -452,7 +455,7 @@ async fn fetch_gemini_usage(vault: &crate::vault::Vault, profile_id: &str) -> Pr
         status: "unavailable".into(),
         source: "local_only".into(),
         fetched_at: chrono::Utc::now().to_rfc3339(),
-        note: Some("No Gemini OAuth session found; showing AgentMux local run stats.".into()),
+        note: Some("No Gemini OAuth session found; showing MeshBot local run stats.".into()),
         windows: Vec::new(),
         local,
     }

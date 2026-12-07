@@ -77,7 +77,7 @@ impl Provider for Kimi {
     }
 
     fn install(&self, _link: &Path) -> Result<String> {
-        Ok("Kimi runs directly via AgentMux's native API runner — paste your Kimi Coding or Moonshot API key.".into())
+        Ok("Kimi runs directly via MeshBot's native API runner — paste your Kimi Coding or Moonshot API key.".into())
     }
 
     fn uninstall(&self) -> Result<String> {

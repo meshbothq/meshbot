@@ -169,14 +169,15 @@ wake = { binary = "aider", args = ["--message", "{prompt}", "--yes-always"], rea
 fn gemini_registers_in_its_settings_without_touching_the_rest() {
     let d = tmp("gemini");
     let path = d.join("settings.json");
-    std::fs::write(&path, json!({"model": {"name": "gemini-3-pro"}, "mcpServers": {"pencil": {"command": "pencil"}}}).to_string()).unwrap();
+    std::fs::write(&path, json!({"model": {"name": "gemini-3-pro"}, "mcpServers": {"pencil": {"command": "pencil"}, "agentmux": {"command": "/Users/x/.agentmux/bin/agentmux", "args": ["mcp", "--agent", "gemini"]}}}).to_string()).unwrap();
     // SAFETY: only this test reads AGENTMUX_GEMINI_SETTINGS.
     unsafe { std::env::set_var("AGENTMUX_GEMINI_SETTINGS", &path) };
     let p = providers::get("gemini").unwrap();
-    assert!(!p.configured());
+    assert!(!p.configured(), "legacy agentmux entry must not count as configured");
     p.install(&PathBuf::from("/Users/x/.meshbot/bin/meshbot")).unwrap();
     assert!(p.configured());
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(v["mcpServers"].get("agentmux").is_none(), "legacy agentmux entry must be removed: {v}");
     assert_eq!(v["mcpServers"]["meshbot"]["args"], json!(["mcp", "--agent", "gemini"]));
     assert_eq!(v["mcpServers"]["pencil"]["command"], "pencil");
     assert_eq!(v["model"]["name"], "gemini-3-pro");
@@ -274,7 +275,7 @@ fn opencode_registers_in_either_config_format_and_wakes_read_only() {
     fake_bin(&bin_dir, "opencode");
     unsafe { std::env::set_var("PATH", format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default())) };
     let w = p.wake(&WakeRequest { prompt: "hi", workspace: "/tmp", allow_edits: false, ticket: "T-1" , session: "", model: None}).unwrap();
-    assert_eq!(w.args, ["run", "--agent", "plan", "--auto", "--archived", "--title", "AgentMux T-1", "hi"]);
+    assert_eq!(w.args, ["run", "--agent", "plan", "--auto", "--archived", "--title", "MeshBot T-1", "hi"]);
     let w = p.wake(&WakeRequest { prompt: "hi", workspace: "/tmp", allow_edits: true, ticket: "T-1" , session: "", model: None}).unwrap();
     assert_eq!(w.args[2], "build");
 }

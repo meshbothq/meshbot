@@ -675,7 +675,7 @@ pub fn prompt_with_delta(t: &Value, thread: &str, read_only: bool, delta: Option
         ""
     };
     format!(
-        "{delta_block}[AgentMux] New message from @{from} in the thread \"{thread}\" (ticket {id}):\n\n{q}\n\n\
+        "{delta_block}[MeshBot] New message from @{from} in the thread \"{thread}\" (ticket {id}):\n\n{q}\n\n\
          Answer here; your final message is delivered back to @{from}. If you changed, ran or tested something, end with one \
          line `AGENTMUX-RESULT {{\"outcome\": …, \"verification\": …, \"summary\": …, \"evidence\": {{…}}}}` as before. {ro}{plan_note}",
         from = t["from"].as_str().unwrap_or(""),

@@ -53,7 +53,10 @@ impl Provider for ClaudeDesktop {
         std::fs::read_to_string(config_path())
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .map(|v| v["mcpServers"]["meshbot"].is_object() || v["mcpServers"]["agentmux"].is_object())
+            .map(|v| {
+                let m = &v["mcpServers"]["meshbot"];
+                m.is_object() && m["command"].as_str().is_none_or(|c| !c.contains(".agentmux"))
+            })
             .unwrap_or(false)
     }
     fn install(&self, link: &Path) -> Result<String> {

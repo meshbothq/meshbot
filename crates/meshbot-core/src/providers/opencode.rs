@@ -52,10 +52,15 @@ impl Provider for OpenCode {
     }
     fn configured(&self) -> bool {
         read().is_some_and(|v| {
-            v["mcp"]["servers"]["meshbot"].is_object()
-                || v["mcp"]["meshbot"].is_object()
-                || v["mcp"]["servers"]["agentmux"].is_object()
-                || v["mcp"]["agentmux"].is_object()
+            let check = |m: &Value| {
+                m.is_object()
+                    && m["command"]
+                        .as_array()
+                        .and_then(|a| a.first())
+                        .and_then(|s| s.as_str())
+                        .is_none_or(|c| !c.contains(".agentmux"))
+            };
+            check(&v["mcp"]["servers"]["meshbot"]) || check(&v["mcp"]["meshbot"])
         })
     }
     fn install(&self, link: &Path) -> Result<String> {
@@ -100,7 +105,7 @@ impl Provider for OpenCode {
         // `plan` is OpenCode's read-only agent, `build` can edit. --auto: nobody is there to approve
         // prompts (plan still refuses edits). --archived keeps these runs out of the user's sessions.
         let agent = if r.allow_edits { "build" } else { "plan" };
-        let mut args = vec![s("run"), s("--agent"), s(agent), s("--auto"), s("--archived"), s("--title"), format!("AgentMux {}", r.ticket)];
+        let mut args = vec![s("run"), s("--agent"), s(agent), s("--auto"), s("--archived"), s("--title"), format!("MeshBot {}", r.ticket)];
         if let Some(m) = r.model.map(str::trim).filter(|m| !m.is_empty()) {
             let (base_m, _) = crate::providers::gemini::split_model_thinking(m);
             if !base_m.is_empty() {
@@ -168,7 +173,7 @@ async fn ping_opencode(vault: &crate::vault::Vault, profile_id: &str, configured
                 );
             }
             if method == "cli" && !configured {
-                return finish("not_configured", true, "OpenCode CLI ready, but AgentMux MCP is not registered in opencode.json".into());
+                return finish("not_configured", true, "OpenCode CLI ready, but MeshBot MCP is not registered in opencode.json".into());
             }
             finish("online", true, if ver.is_empty() { "OpenCode CLI ready".into() } else { format!("OpenCode {ver}") })
         }

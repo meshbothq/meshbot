@@ -1785,8 +1785,14 @@ pub fn run() {
                 }
             });
 
-            if let Err(e) = connectors::ensure_bin_link() {
-                tracing::warn!("could not create ~/.agentmux/bin/agentmux link: {e}");
+            match connectors::ensure_bin_link() {
+                Ok(link) => {
+                    let link_bg = link.clone();
+                    tauri::async_runtime::spawn_blocking(move || connectors::migrate_legacy_mcp(&link_bg));
+                }
+                Err(e) => {
+                    tracing::warn!("could not create ~/.meshbot/bin/meshbot link: {e}");
+                }
             }
             let vault = core.vault.clone();
             tauri::async_runtime::spawn_blocking(move || connectors::adopt_context_hooks(&vault));

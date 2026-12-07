@@ -399,10 +399,10 @@ async fn run_api_ticket_inner(
         .map(|b| crate::bots::prompt_section_for_task(b, (!workspace.is_empty()).then_some(workspace), prompt))
         .filter(|s| !s.is_empty());
     let mut system_prompt = format!(
-        "You are @{} running inside AgentMux. Use the provided AgentMux (`mesh_*`) and workspace tools when needed, then return a concise final answer.\n{}",
+        "You are @{} running inside MeshBot. Use the provided MeshBot (`mesh_*`) and workspace tools when needed, then return a concise final answer.\n{}",
         ctx.agent,
         if allow_edits {
-            "You have edit permissions for this turn. NEVER run `git commit` or `git push`; leave all edits unstaged for user review in AgentMux Changes."
+            "You have edit permissions for this turn. NEVER run `git commit` or `git push`; leave all edits unstaged for user review in MeshBot Changes."
         } else {
             "This run is read-only: do not modify files."
         }

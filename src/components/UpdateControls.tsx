@@ -220,7 +220,7 @@ export function UpdateSettings() {
         <span>
           Check for updates automatically
           <span className="mt-0.5 block text-[11px] text-zinc-600">
-            Contacts github.com/agentmuxhq/agentmux-mcp/releases on launch and
+            Contacts github.com/meshbothq/meshbot/releases on launch and
             every 6 hours. It is the only call MeshBot makes on its own.
           </span>
         </span>

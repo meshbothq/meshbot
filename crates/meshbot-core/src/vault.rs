@@ -2044,7 +2044,7 @@ impl Vault {
         let mut st = c.prepare(
             "SELECT DISTINCT who FROM (SELECT sender AS who, rowid AS r FROM messages WHERE session_id = ?1
                                        UNION ALL SELECT recipient, rowid FROM messages WHERE session_id = ?1)
-             WHERE who IS NOT NULL AND who NOT IN ('user', 'agentmux', 'all') ORDER BY who",
+             WHERE who IS NOT NULL AND who NOT IN ('user', 'meshbot', 'agentmux', 'all') ORDER BY who",
         )?;
         Ok(st.query_map(params![session], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?)
     }
@@ -3717,7 +3717,7 @@ impl Vault {
                  SELECT id, 'question', sender, status, question, NULL, room_id, created_at, session_id FROM tickets
                    WHERE recipient = ?1 AND status IN ('pending','running') AND created_at > ?2
                  UNION ALL
-                 SELECT 'N-' || id, 'notice', 'agentmux', 'notice', text, NULL, room_id, created_at, session_id FROM notices
+                 SELECT 'N-' || id, 'notice', 'meshbot', 'notice', text, NULL, room_id, created_at, session_id FROM notices
                    WHERE agent = ?1 AND created_at > ?2
                  ORDER BY 8 DESC LIMIT 20",
             )?;

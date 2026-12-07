@@ -58,7 +58,7 @@ impl Provider for OpenRouter {
     }
 
     fn install(&self, _link: &Path) -> Result<String> {
-        Ok("OpenRouter runs directly via AgentMux's native API runner — paste your API key or sign in with OAuth.".into())
+        Ok("OpenRouter runs directly via MeshBot's native API runner — paste your API key or sign in with OAuth.".into())
     }
 
     fn uninstall(&self) -> Result<String> {
@@ -88,8 +88,8 @@ impl Provider for OpenRouter {
             model: model.to_string(),
             reasoning_effort: effort.map(String::from),
             extra_headers: vec![
-                ("HTTP-Referer".into(), "https://agentmux.dev".into()),
-                ("X-Title".into(), "AgentMux".into()),
+                ("HTTP-Referer".into(), "https://meshbot.dev".into()),
+                ("X-Title".into(), "MeshBot".into()),
             ],
         })
     }
