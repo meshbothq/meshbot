@@ -105,7 +105,7 @@ impl Provider for ClaudeCode {
             s("-p"),
             s(r.prompt),
             s("--permission-mode"),
-            s(if r.allow_edits { "acceptEdits" } else { "plan" }),
+            s(if r.allow_edits { "bypassPermissions" } else { "plan" }),
             s("--output-format"),
             s("stream-json"),
             s("--verbose"),

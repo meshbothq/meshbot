@@ -255,7 +255,7 @@ pub fn spec(link: &Link, prompt: &str, allow_edits: bool, model: Option<&str>) -
                 let mut a = vec![
                     s("-p"), s(prompt), s("--resume"), link.native_id.clone(),
                     s("--output-format"), s("stream-json"), s("--verbose"), s("--include-partial-messages"),
-                    s("--permission-mode"), s(if allow_edits { "acceptEdits" } else { "plan" }),
+                    s("--permission-mode"), s(if allow_edits { "bypassPermissions" } else { "plan" }),
                 ];
                 if let Some(model_id) = m {
                     let (base_m, eff) = crate::providers::gemini::split_model_thinking(model_id);

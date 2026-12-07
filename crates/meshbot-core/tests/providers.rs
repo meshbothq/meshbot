@@ -67,7 +67,7 @@ fn registry_and_golden_wake_args() {
     assert_eq!(args("cursor", false).unwrap(), ["-p", "P", "--trust", "--approve-mcps", "--workspace", "/ws", "--output-format", "stream-json", "--stream-partial-output", "--plan"]);
     assert_eq!(args("cursor", true).unwrap(), ["-p", "P", "--trust", "--approve-mcps", "--workspace", "/ws", "--output-format", "stream-json", "--stream-partial-output", "--force"]);
     assert_eq!(args("claude", false).unwrap(), ["-p", "P", "--permission-mode", "plan", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
-    assert_eq!(args("claude", true).unwrap(), ["-p", "P", "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
+    assert_eq!(args("claude", true).unwrap(), ["-p", "P", "--permission-mode", "bypassPermissions", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
     let cg_ro = args("chatgpt", false).unwrap();
     assert_eq!(&cg_ro[..6], ["exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "--json"]);
     assert!(cg_ro.iter().any(|a| a.contains("mesh_ask_peer.approval_mode=\"approve\"")), "{cg_ro:?}");
