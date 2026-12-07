@@ -90,6 +90,7 @@ import PlanExecutionCard, {
   parsePlanDispatchMessage,
 } from "./components/PlanExecutionCard";
 import PlanQuestionsCard from "./components/PlanQuestionsCard";
+import MessageFileChanges from "./components/MessageFileChanges";
 import StreamingMessageCard from "./components/StreamingMessageCard";
 import { AgentPicker, ModelPicker } from "./components/ComposerPickers";
 import { DialogHost, ask, promptText } from "./components/Dialogs";
@@ -105,6 +106,7 @@ function MessageRow({
   linkedPlan,
   onPlanUpdated,
   onOpenPlans,
+  onOpenFileChange,
   onSubmitUiAction,
   onUiStateChanged,
 }: {
@@ -114,6 +116,7 @@ function MessageRow({
   linkedPlan?: ThreadPlan;
   onPlanUpdated?: () => void;
   onOpenPlans?: () => void;
+  onOpenFileChange?: (target: { worktree?: string; path: string }) => void;
   onSubmitUiAction?: SubmitUiActionFn;
   onUiStateChanged?: () => void;
 }) {
@@ -146,13 +149,13 @@ function MessageRow({
               </span>
             </Badge>
           )}
-          {m.fallbackMeta && (
+          {m.fallbackMeta?.fallbackFrom && m.fallbackMeta?.usedProvider && (
             <Badge
               tone="amber"
             >
               <span
                 className="inline-flex items-center gap-1 font-mono normal-case"
-                title={`Primary ${agentMeta(m.fallbackMeta.fallbackFrom).name} failed: ${m.fallbackMeta.fallbackReason}`}
+                title={`Primary ${agentMeta(m.fallbackMeta.fallbackFrom).name} failed: ${m.fallbackMeta.fallbackReason ?? ""}`}
               >
                 Fallback: {agentMeta(m.fallbackMeta.usedProvider).name}
                 {m.fallbackMeta.usedModel ? ` · ${m.fallbackMeta.usedModel}` : ""}
@@ -192,6 +195,13 @@ function MessageRow({
         )}
         {m.attachments && m.attachments.length > 0 && (
           <AttachmentList items={m.attachments} />
+        )}
+        {(m.fallbackMeta?.fileChanges?.length || m.fallbackMeta?.activity) && (
+          <MessageFileChanges
+            fileChanges={m.fallbackMeta?.fileChanges}
+            activity={m.fallbackMeta?.activity}
+            onOpenFileChange={onOpenFileChange}
+          />
         )}
         {linkedPlan &&
           linkedPlan.questions?.some((q) => q.status === "pending") && (
@@ -332,6 +342,10 @@ export default function App() {
   const [rightTab, setRightTab] = useState<RightTab>("monitor");
   const [browserEventSeq, setBrowserEventSeq] = useState(0);
   const [centerTab, setCenterTab] = useState<CenterTab>("chat");
+  const [focusChangeFile, setFocusChangeFile] = useState<{
+    worktree?: string;
+    path: string;
+  } | null>(null);
   const [threadDiff, setThreadDiff] = useState<ThreadDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
   const [plans, setPlans] = useState<ThreadPlan[]>([]);
@@ -1665,6 +1679,8 @@ export default function App() {
               sessionId={sessionId}
               diff={threadDiff}
               loading={diffLoading}
+              focusFile={focusChangeFile}
+              onFocusConsumed={() => setFocusChangeFile(null)}
               defaultCommitMessage={
                 plans[0]?.title ||
                 room.sessions.find((s) => s.id === sessionId)?.title ||
@@ -1744,6 +1760,11 @@ export default function App() {
                     loadMessages();
                   }}
                   onOpenPlans={() => setCenterTab("plans")}
+                  onOpenFileChange={(target) => {
+                    setFocusChangeFile(target);
+                    setCenterTab("changes");
+                    loadDiff();
+                  }}
                   onUiStateChanged={loadMessages}
                   onSubmitUiAction={async ({
                     message,

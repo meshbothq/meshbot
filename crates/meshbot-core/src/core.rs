@@ -1226,7 +1226,7 @@ impl Core {
                 cand.provider_id.as_str()
             };
 
-            let (outcome, run_id, wake_session) = if cand_wake == "api" {
+            let (outcome, run_id, wake_session, used_sink) = if cand_wake == "api" {
                 let Some(provider) = crate::providers::get(&cand.provider_id) else {
                     last_err = format!("unknown provider @{}", cand.provider_id);
                     if first_failure.is_none() {
@@ -1266,11 +1266,11 @@ impl Core {
                     &prompt,
                     allow,
                     bot.cloned(),
-                    Some(sink),
+                    Some(sink.clone()),
                 )
                     .await
                     .map(|(txt, usage)| (txt, None, usage, Some(spec.model.clone())));
-                (res, run, None)
+                (res, run, None, Some(sink))
             } else {
                 if let Err(e) = wakers::preflight_auth_with_env(exec_provider, &env).await {
                     let msg = e.to_string();
@@ -1333,7 +1333,7 @@ impl Core {
                     cand.model.as_deref(),
                     &env,
                     Some((&self.vault, "worker_start")),
-                    Some(sink),
+                    Some(sink.clone()),
                 )
                 .await
                 .map(|raw| {
@@ -1341,16 +1341,21 @@ impl Core {
                     let txt = if t2.trim().is_empty() { raw } else { t2 };
                     (txt, s2, u2, cand.model.clone())
                 });
-                (res, run, wake_session)
+                (res, run, wake_session, Some(sink))
             };
 
             match outcome {
                 Ok((raw_text, json_sid, usage, used_model)) => {
+                    let mut snap_changes: Vec<Value> = Vec::new();
                     if let Some(sid) = &snap_id {
                         let (v2, sid2) = (self.vault.clone(), sid.clone());
                         if let Ok(Ok(n)) = tokio::task::spawn_blocking(move || crate::snapshot::finalize_post(&v2, &sid2)).await {
                             if n > 0 {
                                 self.emit("context", json!({"sessionId": t["sessionId"], "roomId": room, "snapshotId": sid, "changedFiles": n}));
+                                let (v3, sid3) = (self.vault.clone(), sid.clone());
+                                snap_changes = tokio::task::spawn_blocking(move || crate::snapshot::summarize_snapshot_changes(&v3, &sid3))
+                                    .await
+                                    .unwrap_or_default();
                             }
                         }
                     }
@@ -1410,7 +1415,12 @@ impl Core {
                             r["summary"] = json!(format!("{} (project check failed)", r["summary"].as_str().unwrap_or("")));
                         }
                     }
-                    let _ = self.finish_with_result_meta(ticket_id, "answered", &text, None, &[], result, fallback_meta.as_ref());
+                    let msg_meta = merge_message_meta(
+                        fallback_meta.clone(),
+                        snap_changes,
+                        used_sink.as_ref().and_then(|s| s.activity_summary()),
+                    );
+                    let _ = self.finish_with_result_meta(ticket_id, "answered", &text, None, &[], result, msg_meta.as_ref());
                     return;
                 }
                 Err(e) => {
@@ -1585,14 +1595,19 @@ impl Core {
             &cwd,
             &env,
             Some((&self.vault, "worker_start")),
-            Some(sink),
+            Some(sink.clone()),
         )
         .await;
+        let mut snap_changes: Vec<Value> = Vec::new();
         if let Some(sid) = &snap_id {
             let (v2, sid2) = (self.vault.clone(), sid.clone());
             if let Ok(Ok(n)) = tokio::task::spawn_blocking(move || crate::snapshot::finalize_post(&v2, &sid2)).await {
                 if n > 0 {
                     self.emit("context", json!({"sessionId": t["sessionId"], "roomId": room, "snapshotId": sid, "changedFiles": n}));
+                    let (v3, sid3) = (self.vault.clone(), sid.clone());
+                    snap_changes = tokio::task::spawn_blocking(move || crate::snapshot::summarize_snapshot_changes(&v3, &sid3))
+                        .await
+                        .unwrap_or_default();
                 }
             }
         }
@@ -1635,7 +1650,8 @@ impl Core {
                         r["summary"] = json!(format!("{} (project check failed)", r["summary"].as_str().unwrap_or("")));
                     }
                 }
-                let _ = self.finish_with_result(ticket_id, "answered", &text, None, &[], result);
+                let msg_meta = merge_message_meta(None, snap_changes, sink.activity_summary());
+                let _ = self.finish_with_result_meta(ticket_id, "answered", &text, None, &[], result, msg_meta.as_ref());
                 true
             }
             Err(e) => {
@@ -1871,14 +1887,19 @@ impl Core {
             &prompt,
             allow,
             None,
-            Some(sink),
+            Some(sink.clone()),
         )
         .await;
+        let mut snap_changes: Vec<Value> = Vec::new();
         if let Some(sid) = &snap_id {
             let (v2, sid2) = (self.vault.clone(), sid.clone());
             if let Ok(Ok(n)) = tokio::task::spawn_blocking(move || crate::snapshot::finalize_post(&v2, &sid2)).await {
                 if n > 0 {
                     self.emit("context", json!({"sessionId": t["sessionId"], "roomId": room_id, "snapshotId": sid, "changedFiles": n}));
+                    let (v3, sid3) = (self.vault.clone(), sid.clone());
+                    snap_changes = tokio::task::spawn_blocking(move || crate::snapshot::summarize_snapshot_changes(&v3, &sid3))
+                        .await
+                        .unwrap_or_default();
                 }
             }
         }
@@ -1922,7 +1943,8 @@ impl Core {
                         r["summary"] = json!(format!("{} (project check failed)", r["summary"].as_str().unwrap_or("")));
                     }
                 }
-                let _ = self.finish_with_result(ticket_id, "answered", &text, None, &[], result);
+                let msg_meta = merge_message_meta(None, snap_changes, sink.activity_summary());
+                let _ = self.finish_with_result_meta(ticket_id, "answered", &text, None, &[], result, msg_meta.as_ref());
             }
             Err(e) => {
                 if let Some(run) = run {
@@ -3137,4 +3159,25 @@ impl Core {
             "refinementTicket": refinement_ticket,
         }))
     }
+}
+
+fn merge_message_meta(
+    fallback_meta: Option<Value>,
+    file_changes: Vec<Value>,
+    activity: Option<Value>,
+) -> Option<Value> {
+    if fallback_meta.is_none() && file_changes.is_empty() && activity.is_none() {
+        return None;
+    }
+    let mut obj = match fallback_meta {
+        Some(Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    if !file_changes.is_empty() {
+        obj.insert("fileChanges".into(), Value::Array(file_changes));
+    }
+    if let Some(act) = activity {
+        obj.insert("activity".into(), act);
+    }
+    Some(Value::Object(obj))
 }

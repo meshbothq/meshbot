@@ -441,12 +441,36 @@ export interface BotFiles {
   memoryLimit: number;
   dir: string;
 }
+export interface FileChangePreviewLine {
+  kind: "add" | "del" | "ctx";
+  lineNo: number;
+  text: string;
+}
+export interface FileChangeSummary {
+  path: string;
+  repo?: string;
+  worktree?: string;
+  status: "M" | "A" | "D" | "R" | string;
+  additions: number;
+  deletions: number;
+  preview?: FileChangePreviewLine[];
+}
+export interface ActivitySummary {
+  reads: number;
+  searches: number;
+  edits: number;
+  commands: number;
+  other: number;
+  items: string[];
+}
 export interface FallbackMeta {
-  fallbackFrom: string;
-  fallbackReason: string;
-  usedProvider: string;
+  fallbackFrom?: string;
+  fallbackReason?: string;
+  usedProvider?: string;
   usedModel?: string | null;
   harness?: string | null;
+  fileChanges?: FileChangeSummary[];
+  activity?: ActivitySummary;
 }
 export interface Overview {
   daemon: string;

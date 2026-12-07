@@ -576,6 +576,159 @@ pub fn diff_bytes_for_snapshot_file(repo: &Path, pre_head_oid: Option<&str>, f: 
     Ok(vec![])
 }
 
+/// Compact per-file diff summary + first 4 changed lines for inline Chat file-change cards.
+pub fn summarize_snapshot_changes(v: &Vault, snap_id: &str) -> Vec<Value> {
+    let repos: Vec<(String, String, Option<String>)> = {
+        let c = v.conn();
+        let Ok(mut st) = c.prepare(
+            "SELECT repo, worktree_path, pre_head_oid FROM am_run_snapshot_repo WHERE snapshot_id = ?1",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = st.query_map(params![snap_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    };
+
+    let mut out = Vec::new();
+    for (repo_s, working_s, pre_head_oid) in repos {
+        let files: Vec<SnapshotFileRecord> = {
+            let c = v.conn();
+            let Ok(mut st) = c.prepare(
+                "SELECT rel_path, status, pre_existed, pre_backup_path, review_status
+                 FROM am_run_snapshot_file
+                 WHERE snapshot_id = ?1 AND repo = ?2 AND review_status != 'rejected'
+                 ORDER BY rel_path",
+            ) else {
+                continue;
+            };
+            let Ok(rows) = st.query_map(params![snap_id, repo_s], |r| {
+                Ok(SnapshotFileRecord {
+                    snapshot_id: snap_id.to_string(),
+                    repo: repo_s.clone(),
+                    rel_path: r.get(0)?,
+                    status: r.get(1)?,
+                    pre_existed: r.get::<_, i32>(2)? != 0,
+                    pre_backup_path: r.get(3)?,
+                    review_status: r.get(4)?,
+                })
+            }) else {
+                continue;
+            };
+            rows.flatten().collect()
+        };
+
+        let base_dir = if !working_s.trim().is_empty() && Path::new(&working_s).is_dir() {
+            PathBuf::from(&working_s)
+        } else {
+            PathBuf::from(&repo_s)
+        };
+
+        for rec in files {
+            if out.len() >= 24 {
+                break;
+            }
+            let raw = diff_bytes_for_snapshot_file(&base_dir, pre_head_oid.as_deref(), &rec)
+                .unwrap_or_default();
+            let (mut additions, deletions, mut preview) = parse_diff_preview(&raw);
+            if additions == 0 && deletions == 0 && rec.status == "A" {
+                let full = base_dir.join(&rec.rel_path);
+                if let Ok(txt) = std::fs::read_to_string(&full) {
+                    let lines: Vec<&str> = txt.lines().collect();
+                    additions = lines.len();
+                    for (idx, l) in lines.iter().take(4).enumerate() {
+                        preview.push(json!({
+                            "kind": "add",
+                            "lineNo": idx + 1,
+                            "text": clip_preview_line(l, 140),
+                        }));
+                    }
+                }
+            }
+            out.push(json!({
+                "path": rec.rel_path,
+                "repo": repo_s,
+                "worktree": working_s,
+                "status": rec.status,
+                "additions": additions,
+                "deletions": deletions,
+                "preview": preview,
+            }));
+        }
+    }
+    out
+}
+
+fn parse_diff_preview(raw: &[u8]) -> (usize, usize, Vec<Value>) {
+    let text = String::from_utf8_lossy(raw);
+    let mut additions = 0usize;
+    let mut deletions = 0usize;
+    let mut preview: Vec<Value> = Vec::new();
+    let mut old_ln = 0usize;
+    let mut new_ln = 0usize;
+    let mut in_hunk = false;
+
+    for line in text.lines() {
+        if line.starts_with("@@ ") {
+            in_hunk = true;
+            // Parse @@ -a,b +c,d @@
+            if let Some(rest) = line.strip_prefix("@@ ") {
+                for part in rest.split_whitespace() {
+                    if let Some(o) = part.strip_prefix('-') {
+                        old_ln = o.split(',').next().and_then(|n| n.parse().ok()).unwrap_or(1);
+                    } else if let Some(n) = part.strip_prefix('+') {
+                        new_ln = n.split(',').next().and_then(|x| x.parse().ok()).unwrap_or(1);
+                    } else if part.starts_with("@@") {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if !in_hunk {
+            continue;
+        }
+        if let Some(body) = line.strip_prefix('+') {
+            if !line.starts_with("+++ ") {
+                additions += 1;
+                if preview.len() < 4 {
+                    preview.push(json!({
+                        "kind": "add",
+                        "lineNo": new_ln.max(1),
+                        "text": clip_preview_line(body, 140),
+                    }));
+                }
+                new_ln += 1;
+            }
+        } else if let Some(body) = line.strip_prefix('-') {
+            if !line.starts_with("--- ") {
+                deletions += 1;
+                if preview.len() < 4 {
+                    preview.push(json!({
+                        "kind": "del",
+                        "lineNo": old_ln.max(1),
+                        "text": clip_preview_line(body, 140),
+                    }));
+                }
+                old_ln += 1;
+            }
+        } else if line.starts_with(' ') {
+            old_ln += 1;
+            new_ln += 1;
+        }
+    }
+    (additions, deletions, preview)
+}
+
+fn clip_preview_line(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let taken: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+    format!("{taken}…")
+}
+
 /// Read `(before_bytes, after_bytes)` for a file in an active in-place snapshot.
 pub fn read_snapshot_file_pair(
     v: &Vault,

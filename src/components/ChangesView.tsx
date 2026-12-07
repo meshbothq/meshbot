@@ -36,6 +36,8 @@ export default function ChangesView({
   diff,
   loading,
   defaultCommitMessage,
+  focusFile,
+  onFocusConsumed,
   onRefresh,
   onDiffChange,
   onRewound,
@@ -44,6 +46,8 @@ export default function ChangesView({
   diff: ThreadDiff | null;
   loading: boolean;
   defaultCommitMessage?: string;
+  focusFile?: { worktree?: string; path: string } | null;
+  onFocusConsumed?: () => void;
   onRefresh: () => void;
   onDiffChange: (next: ThreadDiff) => void;
   onRewound?: () => void;
@@ -65,6 +69,22 @@ export default function ChangesView({
       setCommitMsg(defaultCommitMessage);
     }
   }, [defaultCommitMessage, commitMsg]);
+
+  useEffect(() => {
+    if (!focusFile || repos.length === 0) return;
+    const matchRepo =
+      repos.find(
+        (r) =>
+          (focusFile.worktree &&
+            (r.worktree === focusFile.worktree || r.repo === focusFile.worktree)) &&
+          r.files.some((f) => f.path === focusFile.path),
+      ) ?? repos.find((r) => r.files.some((f) => f.path === focusFile.path));
+    if (matchRepo) {
+      setSelectedWorktree(matchRepo.worktree);
+      setSelectedPath(focusFile.path);
+    }
+    onFocusConsumed?.();
+  }, [focusFile, repos, onFocusConsumed]);
 
   useEffect(() => {
     if (repos.length === 0) {

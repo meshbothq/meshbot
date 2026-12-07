@@ -508,6 +508,12 @@ struct SinkState {
     thinking_buf: String,
     text_buf: String,
     last_flush: Instant,
+    reads: usize,
+    searches: usize,
+    edits: usize,
+    commands: usize,
+    other_tools: usize,
+    tool_items: Vec<String>,
 }
 
 /// Coalesced live stream sink attached to a running ticket.
@@ -541,6 +547,12 @@ impl StreamSink {
                 thinking_buf: String::new(),
                 text_buf: String::new(),
                 last_flush: Instant::now(),
+                reads: 0,
+                searches: 0,
+                edits: 0,
+                commands: 0,
+                other_tools: 0,
+                tool_items: Vec::new(),
             }),
         })
     }
@@ -583,6 +595,45 @@ impl StreamSink {
                     StreamKind::Thinking => st.thinking_buf.push_str(&c.delta),
                     StreamKind::Text => st.text_buf.push_str(&c.delta),
                     StreamKind::Tool | StreamKind::Status => {
+                        if c.kind == StreamKind::Tool {
+                            let label = if c.delta.is_empty() {
+                                c.tool.clone().unwrap_or_else(|| "tool".into())
+                            } else {
+                                c.delta.clone()
+                            };
+                            let low = format!(
+                                "{} {}",
+                                c.tool.as_deref().unwrap_or(""),
+                                label
+                            )
+                            .to_lowercase();
+                            if low.contains("read") || low.contains("view") {
+                                st.reads += 1;
+                            } else if low.contains("search")
+                                || low.contains("grep")
+                                || low.contains("glob")
+                                || low.contains("find")
+                            {
+                                st.searches += 1;
+                            } else if low.contains("edit")
+                                || low.contains("write")
+                                || low.contains("replace")
+                            {
+                                st.edits += 1;
+                            } else if low.contains("shell")
+                                || low.contains("bash")
+                                || low.contains("run")
+                            {
+                                st.commands += 1;
+                            } else {
+                                st.other_tools += 1;
+                            }
+                            if st.tool_items.len() < 32
+                                && st.tool_items.last().map(String::as_str) != Some(label.as_str())
+                            {
+                                st.tool_items.push(label);
+                            }
+                        }
                         Self::drain_buffers_locked(&self.core, &self.ticket_id, &self.session_id, &self.agent, &self.provider, &mut st);
                         immediate.push(c);
                     }
@@ -603,6 +654,22 @@ impl StreamSink {
     pub fn flush(&self) {
         let mut st = self.state.lock().unwrap();
         Self::drain_buffers_locked(&self.core, &self.ticket_id, &self.session_id, &self.agent, &self.provider, &mut st);
+    }
+
+    pub fn activity_summary(&self) -> Option<Value> {
+        let st = self.state.lock().unwrap();
+        let total = st.reads + st.searches + st.edits + st.commands + st.other_tools;
+        if total == 0 {
+            return None;
+        }
+        Some(json!({
+            "reads": st.reads,
+            "searches": st.searches,
+            "edits": st.edits,
+            "commands": st.commands,
+            "other": st.other_tools,
+            "items": st.tool_items,
+        }))
     }
 
     fn drain_buffers_locked(
