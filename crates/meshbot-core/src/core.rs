@@ -1251,7 +1251,23 @@ impl Core {
                     hop: t["hop"].as_i64().unwrap_or(1),
                     parent: Some(ticket_id.to_string()),
                 };
-                let res = crate::api_runner::run_api_ticket_for_bot(&self, &spec, &ctx, &cwd, &prompt, allow, bot.cloned())
+                let sink = crate::stream::StreamSink::new(
+                    self.clone(),
+                    ticket_id,
+                    t["sessionId"].as_str().unwrap_or(""),
+                    &to,
+                    exec_provider,
+                );
+                let res = crate::api_runner::run_api_ticket_for_bot_stream(
+                    &self,
+                    &spec,
+                    &ctx,
+                    &cwd,
+                    &prompt,
+                    allow,
+                    bot.cloned(),
+                    Some(sink),
+                )
                     .await
                     .map(|(txt, usage)| (txt, None, usage, Some(spec.model.clone())));
                 (res, run, None)
@@ -1301,7 +1317,14 @@ impl Core {
                         if cand.is_fallback { "failover from previous provider" } else { "no resumable conversation linked to this thread" },
                     )
                     .ok();
-                let res = wakers::run_wake_with_model(
+                let sink = crate::stream::StreamSink::new(
+                    self.clone(),
+                    ticket_id,
+                    t["sessionId"].as_str().unwrap_or(""),
+                    &to,
+                    exec_provider,
+                );
+                let res = wakers::run_wake_with_model_stream(
                     exec_provider,
                     &prompt,
                     &cwd,
@@ -1310,20 +1333,13 @@ impl Core {
                     cand.model.as_deref(),
                     &env,
                     Some((&self.vault, "worker_start")),
+                    Some(sink),
                 )
                 .await
                 .map(|raw| {
-                    let fam = crate::providers::family_of(exec_provider);
-                    let (txt, jsid, usage) = if fam == "cursor" {
-                        let ((t2, u2), s2) = crate::resume::parse_cursor_json(&raw);
-                        (if t2.is_empty() { raw } else { t2 }, s2, u2)
-                    } else if fam == "hermes" {
-                        let ((t2, u2), s2) = crate::resume::parse_hermes_json(&raw);
-                        (if t2.is_empty() { raw } else { t2 }, s2, u2)
-                    } else {
-                        (raw, None, Value::Null)
-                    };
-                    (txt, jsid, usage, cand.model.clone())
+                    let ((t2, u2), s2) = crate::resume::parse_full(exec_provider, &raw);
+                    let txt = if t2.trim().is_empty() { raw } else { t2 };
+                    (txt, s2, u2, cand.model.clone())
                 });
                 (res, run, wake_session)
             };
@@ -1556,7 +1572,22 @@ impl Core {
         } else {
             None
         };
-        let outcome = wakers::run_spec(provider_id, spec, &cwd, &env, Some((&self.vault, "worker_start"))).await;
+        let sink = crate::stream::StreamSink::new(
+            self.clone(),
+            ticket_id,
+            t["sessionId"].as_str().unwrap_or(""),
+            to,
+            provider_id,
+        );
+        let outcome = wakers::run_spec_stream(
+            provider_id,
+            spec,
+            &cwd,
+            &env,
+            Some((&self.vault, "worker_start")),
+            Some(sink),
+        )
+        .await;
         if let Some(sid) = &snap_id {
             let (v2, sid2) = (self.vault.clone(), sid.clone());
             if let Ok(Ok(n)) = tokio::task::spawn_blocking(move || crate::snapshot::finalize_post(&v2, &sid2)).await {
@@ -1825,7 +1856,24 @@ impl Core {
             hop: t["hop"].as_i64().unwrap_or(1),
             parent: Some(ticket_id.to_string()),
         };
-        let outcome = crate::api_runner::run_api_ticket(self, &spec, &ctx, &cwd, &prompt, allow).await;
+        let sink = crate::stream::StreamSink::new(
+            self.clone(),
+            ticket_id,
+            t["sessionId"].as_str().unwrap_or(""),
+            &to,
+            &to,
+        );
+        let outcome = crate::api_runner::run_api_ticket_for_bot_stream(
+            self,
+            &spec,
+            &ctx,
+            &cwd,
+            &prompt,
+            allow,
+            None,
+            Some(sink),
+        )
+        .await;
         if let Some(sid) = &snap_id {
             let (v2, sid2) = (self.vault.clone(), sid.clone());
             if let Ok(Ok(n)) = tokio::task::spawn_blocking(move || crate::snapshot::finalize_post(&v2, &sid2)).await {

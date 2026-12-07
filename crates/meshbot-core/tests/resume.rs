@@ -210,7 +210,7 @@ async fn gemini_keeps_one_session_per_thread_and_resumes_it() {
     let run = v.runs(&t2).unwrap().into_iter().find(|x| x["mode"] == "resumed").expect("resumed");
     assert_eq!((run["nativeId"].as_str(), run["usage"]["cached"].as_i64()), (Some(id.as_str()), Some(8500)));
     let log = std::fs::read_to_string(d.join("gemini.log")).unwrap();
-    assert!(log.contains(&format!("--session-id {id}")) && log.contains(&format!("--resume {id}")) && log.contains("gemini-readonly.toml") && log.contains("--allowed-mcp-server-names agentmux"), "{log}");
+    assert!(log.contains(&format!("--session-id {id}")) && log.contains(&format!("--resume {id}")) && log.contains("gemini-readonly.toml") && log.contains("--allowed-mcp-server-names meshbot"), "{log}");
     // A day later the cache is long cold: a fresh run with the brief instead, and the record says why.
     {
         let c = rusqlite::Connection::open(ws.parent().unwrap().join("vault.db")).unwrap();

@@ -346,7 +346,7 @@ pub fn run_api_ticket<'a>(
     prompt: &'a str,
     allow_edits: bool,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(String, Value)>> + Send + 'a>> {
-    Box::pin(run_api_ticket_inner(core, spec, ctx, workspace, prompt, allow_edits, None))
+    Box::pin(run_api_ticket_inner(core, spec, ctx, workspace, prompt, allow_edits, None, None))
 }
 
 pub fn run_api_ticket_for_bot<'a>(
@@ -359,10 +359,27 @@ pub fn run_api_ticket_for_bot<'a>(
     bot: Option<crate::bots::BotConfig>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(String, Value)>> + Send + 'a>> {
     Box::pin(async move {
-        run_api_ticket_inner(core, spec, ctx, workspace, prompt, allow_edits, bot.as_ref()).await
+        run_api_ticket_inner(core, spec, ctx, workspace, prompt, allow_edits, bot.as_ref(), None).await
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn run_api_ticket_for_bot_stream<'a>(
+    core: &'a Arc<Core>,
+    spec: &'a ApiSpec,
+    ctx: &'a CallerCtx,
+    workspace: &'a str,
+    prompt: &'a str,
+    allow_edits: bool,
+    bot: Option<crate::bots::BotConfig>,
+    sink: Option<Arc<crate::stream::StreamSink>>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(String, Value)>> + Send + 'a>> {
+    Box::pin(async move {
+        run_api_ticket_inner(core, spec, ctx, workspace, prompt, allow_edits, bot.as_ref(), sink).await
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn run_api_ticket_inner(
     core: &Arc<Core>,
     spec: &ApiSpec,
@@ -371,6 +388,7 @@ async fn run_api_ticket_inner(
     prompt: &str,
     allow_edits: bool,
     bot: Option<&crate::bots::BotConfig>,
+    sink: Option<Arc<crate::stream::StreamSink>>,
 ) -> Result<(String, Value)> {
     let _api = crate::wakers::acquire_api_permit().await;
     let client = reqwest::Client::builder()
@@ -394,14 +412,18 @@ async fn run_api_ticket_inner(
         system_prompt.push_str(&p);
     }
 
-    match spec.protocol {
+    let res = match spec.protocol {
         ApiProtocol::OpenAiChat => {
-            run_openai_loop(core, &client, spec, ctx, workspace, &system_prompt, prompt, &schemas, allow_edits, bot).await
+            run_openai_loop(core, &client, spec, ctx, workspace, &system_prompt, prompt, &schemas, allow_edits, bot, sink.as_ref()).await
         }
         ApiProtocol::AnthropicMessages => {
-            run_anthropic_loop(core, &client, spec, ctx, workspace, &system_prompt, prompt, &schemas, allow_edits, bot).await
+            run_anthropic_loop(core, &client, spec, ctx, workspace, &system_prompt, prompt, &schemas, allow_edits, bot, sink.as_ref()).await
         }
+    };
+    if let Some(s) = &sink {
+        s.flush();
     }
+    res
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -416,6 +438,7 @@ async fn run_openai_loop(
     schemas: &[Value],
     allow_edits: bool,
     bot: Option<&crate::bots::BotConfig>,
+    sink: Option<&Arc<crate::stream::StreamSink>>,
 ) -> Result<(String, Value)> {
     let url = format!("{}/chat/completions", spec.base_url.trim_end_matches('/'));
     let oai_tools: Vec<Value> = schemas
@@ -443,26 +466,130 @@ async fn run_openai_loop(
             "model": spec.model,
             "messages": messages,
             "tools": oai_tools,
+            "stream": sink.is_some(),
         });
+        if sink.is_some() {
+            body["stream_options"] = json!({"include_usage": true});
+        }
         if let Some(eff) = &spec.reasoning_effort {
             body["reasoning_effort"] = json!(eff);
         }
-        let resp = apply_auth(client.post(&url).json(&body), spec).send().await?;
+        let mut resp = apply_auth(client.post(&url).json(&body), spec).send().await?;
         let status = resp.status();
-        let data: Value = resp.json().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            let msg = data["error"]["message"]
-                .as_str()
-                .or_else(|| data["message"].as_str())
-                .map(String::from)
-                .unwrap_or_else(|| format!("HTTP {status}: {data}"));
-            bail!("{msg}");
-        }
-        total_in += data["usage"]["prompt_tokens"].as_i64().unwrap_or(0);
-        total_cached += data["usage"]["prompt_tokens_details"]["cached_tokens"].as_i64().unwrap_or(0);
-        total_out += data["usage"]["completion_tokens"].as_i64().unwrap_or(0);
+        let is_sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.contains("text/event-stream"));
 
-        let choice = &data["choices"][0]["message"];
+        let (choice, turn_in, turn_cached, turn_out) = if status.is_success() && is_sse {
+            let mut content_buf = String::new();
+            let mut tool_calls: std::collections::BTreeMap<usize, (String, String, String)> =
+                std::collections::BTreeMap::new();
+            let mut sse_buf = String::new();
+            let (mut ti, mut tc, mut to) = (0i64, 0i64, 0i64);
+
+            while let Some(chunk) = resp.chunk().await? {
+                sse_buf.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(pos) = sse_buf.find('\n') {
+                    let line = sse_buf[..pos].trim_end_matches('\r').to_string();
+                    sse_buf.drain(..=pos);
+                    let Some(payload) = line.strip_prefix("data:").map(str::trim) else { continue };
+                    if payload.is_empty() || payload == "[DONE]" {
+                        continue;
+                    }
+                    let Ok(ev) = serde_json::from_str::<Value>(payload) else { continue };
+                    if ev["usage"].is_object() {
+                        ti = ev["usage"]["prompt_tokens"].as_i64().unwrap_or(ti);
+                        tc = ev["usage"]["prompt_tokens_details"]["cached_tokens"].as_i64().unwrap_or(tc);
+                        to = ev["usage"]["completion_tokens"].as_i64().unwrap_or(to);
+                    }
+                    let delta = &ev["choices"][0]["delta"];
+                    if let Some(r) = delta["reasoning_content"]
+                        .as_str()
+                        .or_else(|| delta["reasoning"].as_str())
+                    {
+                        if !r.is_empty() {
+                            if let Some(s) = sink {
+                                s.push_delta(crate::stream::StreamKind::Thinking, r, None);
+                            }
+                        }
+                    }
+                    if let Some(c) = delta["content"].as_str() {
+                        if !c.is_empty() {
+                            content_buf.push_str(c);
+                            if let Some(s) = sink {
+                                s.push_delta(crate::stream::StreamKind::Text, c, None);
+                            }
+                        }
+                    }
+                    if let Some(tcs) = delta["tool_calls"].as_array() {
+                        for tc_delta in tcs {
+                            let idx = tc_delta["index"].as_u64().unwrap_or(0) as usize;
+                            let entry = tool_calls.entry(idx).or_insert_with(|| (String::new(), String::new(), String::new()));
+                            if let Some(id) = tc_delta["id"].as_str() {
+                                entry.0.push_str(id);
+                            }
+                            if let Some(name) = tc_delta["function"]["name"].as_str() {
+                                entry.1.push_str(name);
+                            }
+                            if let Some(args) = tc_delta["function"]["arguments"].as_str() {
+                                entry.2.push_str(args);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(s) = sink {
+                s.flush();
+            }
+            let tc_json: Vec<Value> = tool_calls
+                .into_values()
+                .map(|(id, name, args)| {
+                    json!({
+                        "id": if id.is_empty() { "call_1".to_string() } else { id },
+                        "type": "function",
+                        "function": { "name": name, "arguments": args }
+                    })
+                })
+                .collect();
+            let mut msg = json!({ "role": "assistant", "content": content_buf });
+            if !tc_json.is_empty() {
+                msg["tool_calls"] = Value::Array(tc_json);
+            }
+            (msg, ti, tc, to)
+        } else {
+            let data: Value = resp.json().await.unwrap_or(Value::Null);
+            if !status.is_success() {
+                let msg = data["error"]["message"]
+                    .as_str()
+                    .or_else(|| data["message"].as_str())
+                    .map(String::from)
+                    .unwrap_or_else(|| format!("HTTP {status}: {data}"));
+                bail!("{msg}");
+            }
+            let msg = data["choices"][0]["message"].clone();
+            if let Some(s) = sink {
+                if let Some(r) = msg["reasoning_content"].as_str().filter(|x| !x.is_empty()) {
+                    s.push_delta(crate::stream::StreamKind::Thinking, r, None);
+                }
+                if let Some(c) = msg["content"].as_str().filter(|x| !x.is_empty()) {
+                    s.push_delta(crate::stream::StreamKind::Text, c, None);
+                }
+                s.flush();
+            }
+            (
+                msg,
+                data["usage"]["prompt_tokens"].as_i64().unwrap_or(0),
+                data["usage"]["prompt_tokens_details"]["cached_tokens"].as_i64().unwrap_or(0),
+                data["usage"]["completion_tokens"].as_i64().unwrap_or(0),
+            )
+        };
+
+        total_in += turn_in;
+        total_cached += turn_cached;
+        total_out += turn_out;
+
         let calls = choice["tool_calls"].as_array().cloned().unwrap_or_default();
         if calls.is_empty() {
             let text = choice["content"].as_str().unwrap_or("").trim().to_string();
@@ -473,6 +600,9 @@ async fn run_openai_loop(
         for tc in calls {
             let id = tc["id"].as_str().unwrap_or("call_1");
             let fname = tc["function"]["name"].as_str().unwrap_or("");
+            if let Some(s) = sink {
+                s.push_delta(crate::stream::StreamKind::Tool, &format!("Using {fname}"), Some(fname.to_string()));
+            }
             let fargs: Value = tc["function"]["arguments"]
                 .as_str()
                 .and_then(|s| serde_json::from_str(s).ok())
@@ -500,6 +630,7 @@ async fn run_anthropic_loop(
     schemas: &[Value],
     allow_edits: bool,
     bot: Option<&crate::bots::BotConfig>,
+    sink: Option<&Arc<crate::stream::StreamSink>>,
 ) -> Result<(String, Value)> {
     let base = spec.base_url.trim_end_matches('/');
     let url = if base.ends_with("/v1") {
@@ -528,27 +659,148 @@ async fn run_anthropic_loop(
             "system": system_prompt,
             "messages": messages,
             "tools": ant_tools,
+            "stream": sink.is_some(),
         });
         let req = apply_auth(
             client.post(&url).header("anthropic-version", "2023-06-01").json(&body),
             spec,
         );
-        let resp = req.send().await?;
+        let mut resp = req.send().await?;
         let status = resp.status();
-        let data: Value = resp.json().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            let msg = data["error"]["message"]
-                .as_str()
-                .or_else(|| data["message"].as_str())
-                .map(String::from)
-                .unwrap_or_else(|| format!("HTTP {status}: {data}"));
-            bail!("{msg}");
-        }
-        total_in += data["usage"]["input_tokens"].as_i64().unwrap_or(0);
-        total_cached += data["usage"]["cache_read_input_tokens"].as_i64().unwrap_or(0);
-        total_out += data["usage"]["output_tokens"].as_i64().unwrap_or(0);
+        let is_sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.contains("text/event-stream"));
 
-        let content = data["content"].as_array().cloned().unwrap_or_default();
+        let (content, turn_in, turn_cached, turn_out) = if status.is_success() && is_sse {
+            let mut blocks: std::collections::BTreeMap<usize, Value> = std::collections::BTreeMap::new();
+            let mut tool_json_bufs: std::collections::BTreeMap<usize, String> = std::collections::BTreeMap::new();
+            let mut sse_buf = String::new();
+            let (mut ti, mut tc, mut to) = (0i64, 0i64, 0i64);
+
+            while let Some(chunk) = resp.chunk().await? {
+                sse_buf.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(pos) = sse_buf.find('\n') {
+                    let line = sse_buf[..pos].trim_end_matches('\r').to_string();
+                    sse_buf.drain(..=pos);
+                    let Some(payload) = line.strip_prefix("data:").map(str::trim) else { continue };
+                    if payload.is_empty() {
+                        continue;
+                    }
+                    let Ok(ev) = serde_json::from_str::<Value>(payload) else { continue };
+                    match ev["type"].as_str() {
+                        Some("message_start") => {
+                            let u = &ev["message"]["usage"];
+                            ti = u["input_tokens"].as_i64().unwrap_or(ti);
+                            tc = u["cache_read_input_tokens"].as_i64().unwrap_or(tc);
+                        }
+                        Some("message_delta") => {
+                            to = ev["usage"]["output_tokens"].as_i64().unwrap_or(to);
+                        }
+                        Some("content_block_start") => {
+                            let idx = ev["index"].as_u64().unwrap_or(0) as usize;
+                            let cb = ev["content_block"].clone();
+                            if cb["type"] == "tool_use" {
+                                let name = cb["name"].as_str().unwrap_or("tool");
+                                if let Some(s) = sink {
+                                    s.push_delta(crate::stream::StreamKind::Tool, &format!("Using {name}"), Some(name.to_string()));
+                                }
+                                tool_json_bufs.insert(idx, String::new());
+                            }
+                            blocks.insert(idx, cb);
+                        }
+                        Some("content_block_delta") => {
+                            let idx = ev["index"].as_u64().unwrap_or(0) as usize;
+                            let d = &ev["delta"];
+                            match d["type"].as_str() {
+                                Some("thinking_delta") => {
+                                    if let Some(t) = d["thinking"].as_str() {
+                                        if let Some(b) = blocks.get_mut(&idx) {
+                                            let prev = b["thinking"].as_str().unwrap_or("").to_string();
+                                            b["thinking"] = json!(format!("{prev}{t}"));
+                                        }
+                                        if let Some(s) = sink {
+                                            s.push_delta(crate::stream::StreamKind::Thinking, t, None);
+                                        }
+                                    }
+                                }
+                                Some("text_delta") => {
+                                    if let Some(t) = d["text"].as_str() {
+                                        if let Some(b) = blocks.get_mut(&idx) {
+                                            let prev = b["text"].as_str().unwrap_or("").to_string();
+                                            b["text"] = json!(format!("{prev}{t}"));
+                                        }
+                                        if let Some(s) = sink {
+                                            s.push_delta(crate::stream::StreamKind::Text, t, None);
+                                        }
+                                    }
+                                }
+                                Some("input_json_delta") => {
+                                    if let Some(part) = d["partial_json"].as_str() {
+                                        tool_json_bufs.entry(idx).or_default().push_str(part);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        Some("content_block_stop") => {
+                            let idx = ev["index"].as_u64().unwrap_or(0) as usize;
+                            if let Some(raw_json) = tool_json_bufs.remove(&idx) {
+                                if let Some(b) = blocks.get_mut(&idx) {
+                                    if !raw_json.trim().is_empty() {
+                                        if let Ok(parsed) = serde_json::from_str::<Value>(&raw_json) {
+                                            b["input"] = parsed;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(s) = sink {
+                s.flush();
+            }
+            (blocks.into_values().collect::<Vec<_>>(), ti, tc, to)
+        } else {
+            let data: Value = resp.json().await.unwrap_or(Value::Null);
+            if !status.is_success() {
+                let msg = data["error"]["message"]
+                    .as_str()
+                    .or_else(|| data["message"].as_str())
+                    .map(String::from)
+                    .unwrap_or_else(|| format!("HTTP {status}: {data}"));
+                bail!("{msg}");
+            }
+            let content = data["content"].as_array().cloned().unwrap_or_default();
+            if let Some(s) = sink {
+                for b in &content {
+                    if b["type"] == "thinking" {
+                        if let Some(t) = b["thinking"].as_str() {
+                            s.push_delta(crate::stream::StreamKind::Thinking, t, None);
+                        }
+                    } else if b["type"] == "text" {
+                        if let Some(t) = b["text"].as_str() {
+                            s.push_delta(crate::stream::StreamKind::Text, t, None);
+                        }
+                    }
+                }
+                s.flush();
+            }
+            (
+                content,
+                data["usage"]["input_tokens"].as_i64().unwrap_or(0),
+                data["usage"]["cache_read_input_tokens"].as_i64().unwrap_or(0),
+                data["usage"]["output_tokens"].as_i64().unwrap_or(0),
+            )
+        };
+
+        total_in += turn_in;
+        total_cached += turn_cached;
+        total_out += turn_out;
+
         let tool_uses: Vec<&Value> = content.iter().filter(|b| b["type"] == "tool_use").collect();
         if tool_uses.is_empty() {
             let text: String = content
@@ -568,6 +820,9 @@ async fn run_anthropic_loop(
         for tu in tool_uses {
             let id = tu["id"].as_str().unwrap_or("tool_1");
             let name = tu["name"].as_str().unwrap_or("");
+            if let Some(s) = sink {
+                s.push_delta(crate::stream::StreamKind::Tool, &format!("Using {name}"), Some(name.to_string()));
+            }
             let input = &tu["input"];
             let out = run_one_tool(core, ctx, ws, name, input, allow_edits, bot).await;
             results.push(json!({

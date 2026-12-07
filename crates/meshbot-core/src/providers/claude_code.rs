@@ -101,7 +101,16 @@ impl Provider for ClaudeCode {
     }
     fn wake(&self, r: &WakeRequest) -> Option<WakeSpec> {
         let s = |x: &str| x.to_string();
-        let mut args = vec![s("-p"), s(r.prompt), s("--permission-mode"), s(if r.allow_edits { "acceptEdits" } else { "plan" })];
+        let mut args = vec![
+            s("-p"),
+            s(r.prompt),
+            s("--permission-mode"),
+            s(if r.allow_edits { "acceptEdits" } else { "plan" }),
+            s("--output-format"),
+            s("stream-json"),
+            s("--verbose"),
+            s("--include-partial-messages"),
+        ];
         if let Some(m) = r.model.map(str::trim).filter(|m| !m.is_empty()) {
             let (base_m, eff) = crate::providers::gemini::split_model_thinking(m);
             if !base_m.is_empty() {

@@ -196,6 +196,21 @@ pub async fn run_wake_with_model(
     extra_env: &[(String, String)],
     count: Option<(&crate::vault::Vault, &str)>,
 ) -> Result<String> {
+    run_wake_with_model_stream(agent, prompt, workspace, allow_edits, restricted, model, extra_env, count, None).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn run_wake_with_model_stream(
+    agent: &str,
+    prompt: &str,
+    workspace: &str,
+    allow_edits: bool,
+    restricted: bool,
+    model: Option<&str>,
+    extra_env: &[(String, String)],
+    count: Option<(&crate::vault::Vault, &str)>,
+    sink: Option<std::sync::Arc<crate::stream::StreamSink>>,
+) -> Result<String> {
     let ticket = extra_env
         .iter()
         .find(|(k, _)| k == "MESHBOT_TICKET" || k == "AGENTMUX_TICKET")
@@ -214,7 +229,7 @@ pub async fn run_wake_with_model(
     let spec = provider
         .wake(&crate::providers::WakeRequest { prompt, workspace, allow_edits, ticket, session, model })
         .ok_or_else(|| anyhow!("no CLI found to wake @{agent}"))?;
-    run_spec(agent, spec, workspace, extra_env, count).await
+    run_spec_stream(agent, spec, workspace, extra_env, count, sink).await
 }
 
 /// Start a prepared command (a fresh wake, or a resumed session: `resume.rs`) the same safe way:
@@ -247,24 +262,95 @@ pub async fn run_spec(
     extra_env: &[(String, String)],
     count: Option<(&crate::vault::Vault, &str)>,
 ) -> Result<String> {
+    run_spec_stream(agent, spec, workspace, extra_env, count, None).await
+}
+
+pub async fn run_spec_stream(
+    agent: &str,
+    spec: crate::providers::WakeSpec,
+    workspace: &str,
+    extra_env: &[(String, String)],
+    count: Option<(&crate::vault::Vault, &str)>,
+    sink: Option<std::sync::Arc<crate::stream::StreamSink>>,
+) -> Result<String> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
     let _heavy = acquire_heavy_permit().await;
     let bin = spec.bin;
     let mut cmd = base_command(&bin, workspace, extra_env);
     cmd.args(&spec.args);
-    let child = cmd.spawn().map_err(|e| anyhow!("failed to start {}: {e}", bin.display()))?;
+    let mut child = cmd.spawn().map_err(|e| anyhow!("failed to start {}: {e}", bin.display()))?;
     if let Some((vault, name)) = count {
         vault.bump(name);
     }
-    let out = tokio::time::timeout(Duration::from_secs(config::wake_timeout_secs()), child.wait_with_output())
-        .await
-        .map_err(|_| anyhow!("@{agent} did not answer within {}s", config::wake_timeout_secs()))??;
-    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    if !out.status.success() || stdout.is_empty() {
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let sink_out = sink.clone();
+    let sink_err = sink.clone();
+
+    let out_task = tokio::spawn(async move {
+        let mut buf = String::new();
+        if let Some(pipe) = stdout_pipe {
+            let mut lines = BufReader::new(pipe).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(s) = &sink_out {
+                    s.on_stdout_line(&line);
+                }
+                if !buf.is_empty() {
+                    buf.push('\n');
+                }
+                buf.push_str(&line);
+            }
+        }
+        buf
+    });
+    let err_task = tokio::spawn(async move {
+        let mut buf = String::new();
+        if let Some(pipe) = stderr_pipe {
+            let mut lines = BufReader::new(pipe).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(s) = &sink_err {
+                    s.on_stderr_line(&line);
+                }
+                if !buf.is_empty() {
+                    buf.push('\n');
+                }
+                buf.push_str(&line);
+            }
+        }
+        buf
+    });
+
+    let wait_res = tokio::time::timeout(Duration::from_secs(config::wake_timeout_secs()), child.wait())
+        .await;
+    let status = match wait_res {
+        Ok(Ok(st)) => st,
+        Ok(Err(e)) => return Err(e.into()),
+        Err(_) => {
+            let _ = child.kill().await;
+            let _ = out_task.await;
+            let _ = err_task.await;
+            if let Some(s) = &sink {
+                s.flush();
+            }
+            bail!("@{agent} did not answer within {}s", config::wake_timeout_secs());
+        }
+    };
+
+    let stdout_raw = out_task.await.unwrap_or_default();
+    let stderr_raw = err_task.await.unwrap_or_default();
+    if let Some(s) = &sink {
+        s.flush();
+    }
+
+    let stdout = stdout_raw.trim().to_string();
+    let stderr = stderr_raw.trim().to_string();
+    if !status.success() || stdout.is_empty() {
         let detail = strip_ansi(if !stdout.is_empty() { &stdout } else { &stderr });
         let tail: String = detail.chars().rev().take(500).collect::<Vec<_>>().into_iter().rev().collect();
         let hint = login_hint(agent, &bin.display().to_string(), &tail).map(|h| format!("\n\n{h}")).unwrap_or_default();
-        return Err(anyhow!("@{agent} wake failed ({}): {}{hint}", out.status, tail));
+        return Err(anyhow!("@{agent} wake failed ({}): {}{hint}", status, tail));
     }
     Ok(stdout)
 }

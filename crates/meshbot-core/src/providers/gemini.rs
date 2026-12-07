@@ -206,7 +206,7 @@ impl Provider for Gemini {
         args.extend(policy_args(r.allow_edits));
         args.extend([
             s("--output-format"),
-            s("text"),
+            s("stream-json"),
             s("--session-id"),
             if r.session.is_empty() { chat_hook::wake_session_id() } else { s(r.session) },
         ]);

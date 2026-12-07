@@ -523,6 +523,12 @@ fn task_matches_skill(skill: &SkillInfo, task_text: &str, workspace: Option<&str
             }
         }
 
+        // For global agent stores (~/.claude, ~/.cursor, ~/.agents), require an explicit slug or
+        // trigger match under "auto" so unrelated installed plugins don't bloat prompts.
+        if skill.source.starts_with("global_") {
+            return false;
+        }
+
         // Tokenize slug + description for meaningful domain hits (require >= 2 distinct token hits)
         let stop = [
             "use", "when", "with", "that", "this", "from", "into", "your", "file", "files",

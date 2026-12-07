@@ -50,6 +50,8 @@ import {
   type ThreadDiff,
   type ThreadHit,
   type ThreadPlan,
+  type TicketStreamEvent,
+  type TicketStreamState,
 } from "./lib/api";
 import {
   Avatar,
@@ -88,6 +90,7 @@ import PlanExecutionCard, {
   parsePlanDispatchMessage,
 } from "./components/PlanExecutionCard";
 import PlanQuestionsCard from "./components/PlanQuestionsCard";
+import StreamingMessageCard from "./components/StreamingMessageCard";
 import { AgentPicker, ModelPicker } from "./components/ComposerPickers";
 import { DialogHost, ask, promptText } from "./components/Dialogs";
 
@@ -323,6 +326,7 @@ export default function App() {
   const [running, setRunning] = useState<
     Record<string, { from: string; to: string; status?: string }>
   >({});
+  const [streams, setStreams] = useState<Record<string, TicketStreamState>>({});
   const [replies, setReplies] = useState<Record<string, Reply>>({});
   const [log, setLog] = useState<MuxEvent[]>([]);
   const [rightTab, setRightTab] = useState<RightTab>("monitor");
@@ -474,7 +478,62 @@ export default function App() {
           else delete n[d.id];
           return n;
         });
+        if (d.status !== "pending" && d.status !== "running") {
+          setStreams((prev) => {
+            if (!prev[d.id]) return prev;
+            const n = { ...prev };
+            delete n[d.id];
+            return n;
+          });
+        }
         if (d.status === "answered" || d.status === "failed") loadDiff();
+      }
+      if (e.kind === "ticket_stream") {
+        const ev = e.data as TicketStreamEvent;
+        if (ev?.ticketId) {
+          setStreams((prev) => {
+            const cur: TicketStreamState = prev[ev.ticketId] ?? {
+              ticketId: ev.ticketId,
+              sessionId: ev.sessionId ?? "",
+              agent: ev.agent ?? "",
+              provider: ev.provider ?? "",
+              thinking: "",
+              text: "",
+              tools: [],
+              lastStatus: "",
+              updatedAt: Date.now(),
+            };
+            let thinking = cur.thinking;
+            let text = cur.text;
+            let tools = cur.tools;
+            let lastStatus = cur.lastStatus;
+            if (ev.kind === "thinking") {
+              thinking = (thinking + (ev.delta ?? "")).slice(-24000);
+            } else if (ev.kind === "text") {
+              text = (text + (ev.delta ?? "")).slice(-65536);
+            } else if (ev.kind === "tool") {
+              const label = ev.delta || ev.tool || "Using tool";
+              tools = tools[tools.length - 1] === label ? tools : [...tools.slice(-19), label];
+              lastStatus = label;
+            } else if (ev.kind === "status" && ev.delta) {
+              lastStatus = ev.delta;
+            }
+            return {
+              ...prev,
+              [ev.ticketId]: {
+                ...cur,
+                sessionId: ev.sessionId || cur.sessionId,
+                agent: ev.agent || cur.agent,
+                provider: ev.provider || cur.provider,
+                thinking,
+                text,
+                tools,
+                lastStatus,
+                updatedAt: Date.now(),
+              },
+            };
+          });
+        }
       }
       if (e.kind === "health") {
         const h = e.data as ProviderHealth;
@@ -1710,6 +1769,41 @@ export default function App() {
                   }}
                 />
               ))}
+              {myRunning.map(([id, t]) => {
+                const st = streams[id];
+                if (!st || (st.sessionId && sessionId && st.sessionId !== sessionId)) {
+                  return null;
+                }
+                const b = ov?.bots?.find((x) => x.id === t.to);
+                const stage: BotWorkStage =
+                  b &&
+                  (!b.canEdit ||
+                    b.role === "reviewer" ||
+                    b.role === "researcher" ||
+                    b.role === "architect")
+                    ? "scanning"
+                    : "coding";
+                return (
+                  <StreamingMessageCard
+                    key={`stream-${id}`}
+                    ticketId={id}
+                    agent={t.to}
+                    fromAgent={t.from}
+                    stage={stage}
+                    stream={st}
+                    onCancel={() =>
+                      api
+                        .cancelTicket(id)
+                        .then(() => {
+                          refresh();
+                          loadMessages();
+                          loadHealth(false);
+                        })
+                        .catch((e) => setError(String(e)))
+                    }
+                  />
+                );
+              })}
               <div ref={endRef} />
             </>
           )}
@@ -1748,6 +1842,11 @@ export default function App() {
                     >
                       {agentMeta(t.to).name} is working on @{t.from}&apos;s
                       question
+                    </span>
+                  )}
+                  {streams[id]?.lastStatus && (
+                    <span className="max-w-[260px] truncate rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      {streams[id].lastStatus}
                     </span>
                   )}
                   <TypingDots

@@ -173,7 +173,7 @@ impl Provider for Cursor {
         if !r.workspace.trim().is_empty() {
             args.extend([s("--workspace"), s(r.workspace)]);
         }
-        args.extend([s("--output-format"), s("json")]);
+        args.extend([s("--output-format"), s("stream-json"), s("--stream-partial-output")]);
         if r.allow_edits {
             args.push(s("--force"));
         } else {

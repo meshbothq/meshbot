@@ -851,10 +851,32 @@ export interface ThreadPlan {
   updatedAt: string;
 }
 
+export type TicketStreamKind = "thinking" | "tool" | "text" | "status";
+export interface TicketStreamEvent {
+  ticketId: string;
+  sessionId: string;
+  agent: string;
+  provider: string;
+  kind: TicketStreamKind;
+  delta: string;
+  tool?: string | null;
+}
+export interface TicketStreamState {
+  ticketId: string;
+  sessionId: string;
+  agent: string;
+  provider: string;
+  thinking: string;
+  text: string;
+  tools: string[];
+  lastStatus: string;
+  updatedAt: number;
+}
 export interface MuxEvent {
   kind:
     | "message"
     | "ticket"
+    | "ticket_stream"
     | "provider_connected"
     | "room"
     | "context"
@@ -864,7 +886,8 @@ export interface MuxEvent {
     | "plan"
     | "browser"
     | "routine"
-    | "bot";
+    | "bot"
+    | "skill";
   data: any;
 }
 

@@ -34,6 +34,7 @@ pub mod secrets;
 pub mod service;
 pub mod skills;
 pub mod snapshot;
+pub mod stream;
 pub mod sync;
 pub mod sysmon;
 pub mod vault;

@@ -239,7 +239,7 @@ pub fn spec(link: &Link, prompt: &str, allow_edits: bool, model: Option<&str>) -
             args: {
                 let mut a = vec![s("--resume"), link.native_id.clone(), s("-p"), s(prompt), s("--skip-trust")];
                 a.extend(crate::providers::gemini::policy_args(allow_edits));
-                a.extend([s("-o"), s("json")]);
+                a.extend([s("-o"), s("stream-json")]);
                 if let Some(model_id) = m {
                     let (base_m, _) = crate::providers::gemini::split_model_thinking(model_id);
                     if !base_m.is_empty() {
@@ -252,8 +252,11 @@ pub fn spec(link: &Link, prompt: &str, allow_edits: bool, model: Option<&str>) -
         "claude" => Some(WakeSpec {
             bin: crate::wakers::find_bin("claude")?,
             args: {
-                let mut a = vec![s("-p"), s(prompt), s("--resume"), link.native_id.clone(), s("--output-format"), s("json"),
-                           s("--permission-mode"), s(if allow_edits { "acceptEdits" } else { "plan" })];
+                let mut a = vec![
+                    s("-p"), s(prompt), s("--resume"), link.native_id.clone(),
+                    s("--output-format"), s("stream-json"), s("--verbose"), s("--include-partial-messages"),
+                    s("--permission-mode"), s(if allow_edits { "acceptEdits" } else { "plan" }),
+                ];
                 if let Some(model_id) = m {
                     let (base_m, eff) = crate::providers::gemini::split_model_thinking(model_id);
                     if !base_m.is_empty() {
@@ -273,7 +276,7 @@ pub fn spec(link: &Link, prompt: &str, allow_edits: bool, model: Option<&str>) -
                     s("-p"),
                     s("--trust"),
                     s("--approve-mcps"),
-                    s("--output-format"), s("json"),
+                    s("--output-format"), s("stream-json"), s("--stream-partial-output"),
                 ];
                 if !link.cwd.trim().is_empty() {
                     a.extend([s("--workspace"), link.cwd.clone()]);
@@ -335,14 +338,11 @@ pub fn spec(link: &Link, prompt: &str, allow_edits: bool, model: Option<&str>) -
     }
 }
 
-/// Extract `(answer, usage)` and optional `session_id` from `cursor-agent --output-format json`.
+/// Extract `(answer, usage)` and optional `session_id` from `cursor-agent` (`json` or `stream-json`).
 pub fn parse_cursor_json(stdout: &str) -> ((String, Value), Option<String>) {
     let trimmed = stdout.trim();
-    // Parse JSON objects from bottom up, preferring an entry that actually carries a non-empty
-    // `result` / `response` / `text` / `message` (in case cursor-agent prints a trailing summary/stats line).
     let mut parsed_lines: Vec<Value> = trimmed
         .lines()
-        .rev()
         .filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok())
         .collect();
     if parsed_lines.is_empty() {
@@ -366,11 +366,31 @@ pub fn parse_cursor_json(stdout: &str) -> ((String, Value), Option<String>) {
     };
     let primary = parsed_lines
         .iter()
-        .find(|v| extract_text(v).is_some())
-        .unwrap_or(&parsed_lines[0]);
-    let text = extract_text(primary).unwrap_or_default();
+        .rev()
+        .find(|v| v["type"].as_str() == Some("result") && extract_text(v).is_some())
+        .or_else(|| parsed_lines.iter().rev().find(|v| extract_text(v).is_some()))
+        .unwrap_or(&parsed_lines[parsed_lines.len() - 1]);
+    let mut text = extract_text(primary).unwrap_or_default();
+    if text.is_empty() {
+        // Fallback: concatenate assistant chunks if cursor-agent exited without a final result object
+        let mut buf = String::new();
+        for v in &parsed_lines {
+            if v["type"].as_str() == Some("assistant") {
+                let chunk = crate::stream::extract_content_text(&v["message"]);
+                if !chunk.is_empty() {
+                    if chunk.starts_with(&buf) {
+                        buf = chunk;
+                    } else {
+                        buf.push_str(&chunk);
+                    }
+                }
+            }
+        }
+        text = buf.trim().to_string();
+    }
     let sid = parsed_lines
         .iter()
+        .rev()
         .find_map(|v| {
             v["session_id"]
                 .as_str()
@@ -441,52 +461,192 @@ pub fn parse_hermes_json(stdout: &str) -> ((String, Value), Option<String>) {
     ((text, usage), sid)
 }
 
+pub fn parse_claude_output(stdout: &str) -> ((String, Value), Option<String>) {
+    let trimmed = stdout.trim();
+    if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+        let u = &v["usage"];
+        let usage = if u.is_object() {
+            json!({
+                "input": u["input_tokens"],
+                "cached": u["cache_read_input_tokens"],
+                "cacheWrite": u["cache_creation_input_tokens"],
+                "output": u["output_tokens"],
+                "sessionCostUsd": v["total_cost_usd"]
+            })
+        } else {
+            Value::Null
+        };
+        let sid = v["session_id"].as_str().filter(|s| !s.is_empty()).map(String::from);
+        return ((v["result"].as_str().unwrap_or("").to_string(), usage), sid);
+    }
+
+    let mut sid: Option<String> = None;
+    let mut result_text: Option<String> = None;
+    let mut delta_buf = String::new();
+    let mut assistant_buf = String::new();
+    let mut usage = Value::Null;
+    for l in trimmed.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(l.trim()) else { continue };
+        if let Some(s) = v["session_id"].as_str().filter(|s| !s.is_empty()) {
+            sid = Some(s.to_string());
+        }
+        match v["type"].as_str() {
+            Some("stream_event") => {
+                if v["event"]["type"].as_str() == Some("content_block_delta")
+                    && v["event"]["delta"]["type"].as_str() == Some("text_delta")
+                {
+                    if let Some(t) = v["event"]["delta"]["text"].as_str() {
+                        delta_buf.push_str(t);
+                    }
+                }
+            }
+            Some("assistant") => {
+                let txt = crate::stream::extract_content_text(&v["message"]);
+                if !txt.is_empty() {
+                    if !assistant_buf.is_empty() {
+                        assistant_buf.push('\n');
+                    }
+                    assistant_buf.push_str(&txt);
+                }
+            }
+            Some("result") => {
+                if let Some(r) = v["result"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    result_text = Some(r.to_string());
+                }
+                let u = &v["usage"];
+                if u.is_object() {
+                    usage = json!({
+                        "input": u["input_tokens"],
+                        "cached": u["cache_read_input_tokens"],
+                        "cacheWrite": u["cache_creation_input_tokens"],
+                        "output": u["output_tokens"],
+                        "sessionCostUsd": v["total_cost_usd"],
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    let text = result_text
+        .or_else(|| (!delta_buf.trim().is_empty()).then(|| delta_buf.trim().to_string()))
+        .or_else(|| (!assistant_buf.trim().is_empty()).then(|| assistant_buf.trim().to_string()))
+        .unwrap_or_else(|| trimmed.to_string());
+    ((text, usage), sid)
+}
+
+pub fn parse_gemini_output(stdout: &str) -> ((String, Value), Option<String>) {
+    let trimmed = stdout.trim();
+    let gemini_stats_usage = |v: &Value| -> Value {
+        let models = v["stats"]["models"].as_object();
+        if let Some(obj) = models {
+            let (mut input, mut cached, mut output) = (0i64, 0i64, 0i64);
+            for m in obj.values() {
+                input += m["tokens"]["prompt"].as_i64().unwrap_or(0);
+                cached += m["tokens"]["cached"].as_i64().unwrap_or(0);
+                output += m["tokens"]["candidates"].as_i64().unwrap_or(0);
+            }
+            json!({"input": input, "cached": cached, "output": output})
+        } else {
+            Value::Null
+        }
+    };
+    if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+        let sid = v["session_id"].as_str().filter(|s| !s.is_empty()).map(String::from);
+        return (
+            (v["response"].as_str().unwrap_or("").to_string(), gemini_stats_usage(&v)),
+            sid,
+        );
+    }
+
+    let mut sid: Option<String> = None;
+    let mut text_buf = String::new();
+    let mut response_text: Option<String> = None;
+    let mut usage = Value::Null;
+    let mut parsed_any = false;
+    for l in trimmed.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(l.trim()) else { continue };
+        parsed_any = true;
+        if let Some(s) = v["session_id"].as_str().filter(|s| !s.is_empty()) {
+            sid = Some(s.to_string());
+        }
+        match v["type"].as_str() {
+            Some("message") if v["role"].as_str() == Some("assistant") => {
+                let t = v["content"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or_else(|| crate::stream::extract_content_text(&v));
+                if v["delta"].as_bool() == Some(true) || !text_buf.starts_with(&t) {
+                    text_buf.push_str(&t);
+                } else if t.starts_with(&text_buf) {
+                    text_buf = t;
+                }
+            }
+            Some("result") => {
+                if let Some(r) = v["response"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    response_text = Some(r.to_string());
+                }
+                let u = gemini_stats_usage(&v);
+                if !u.is_null() {
+                    usage = u;
+                }
+            }
+            _ => {}
+        }
+    }
+    let text = if !parsed_any {
+        trimmed.to_string()
+    } else {
+        response_text.unwrap_or_else(|| {
+            let t = text_buf.trim();
+            if t.is_empty() { trimmed.to_string() } else { t.to_string() }
+        })
+    };
+    ((text, usage), sid)
+}
+
+pub fn parse_codex_output(stdout: &str) -> ((String, Value), Option<String>) {
+    let mut sid: Option<String> = None;
+    let mut text = String::new();
+    let mut usage = Value::Null;
+    let mut parsed_any = false;
+    for l in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(l.trim()) else { continue };
+        parsed_any = true;
+        if let Some(t) = v["thread_id"].as_str().filter(|s| !s.is_empty()) {
+            sid = Some(t.to_string());
+        }
+        if v["type"] == "item.completed" && v["item"]["type"] == "agent_message" {
+            text = v["item"]["text"].as_str().unwrap_or("").to_string();
+        }
+        if v["type"] == "turn.completed" {
+            let u = &v["usage"];
+            usage = json!({"input": u["input_tokens"], "cached": u["cached_input_tokens"], "output": u["output_tokens"]});
+        }
+    }
+    if !parsed_any || text.trim().is_empty() {
+        let fallback = stdout.trim();
+        if !parsed_any && !fallback.is_empty() {
+            text = fallback.to_string();
+        }
+    }
+    ((text, usage), sid)
+}
+
+/// Extract `(answer, usage)` and optional `session_id` across all supported CLI families.
+pub fn parse_full(agent: &str, stdout: &str) -> ((String, Value), Option<String>) {
+    match crate::providers::family_of(agent) {
+        "hermes" => parse_hermes_json(stdout),
+        "chatgpt" => parse_codex_output(stdout),
+        "gemini" => parse_gemini_output(stdout),
+        "claude" => parse_claude_output(stdout),
+        "cursor" => parse_cursor_json(stdout),
+        _ => ((stdout.trim().to_string(), Value::Null), None),
+    }
+}
+
 /// The answer and token usage from a resumed run's JSON output.
 pub fn parse(agent: &str, stdout: &str) -> (String, Value) {
-    match crate::providers::family_of(agent) {
-        "hermes" => parse_hermes_json(stdout).0,
-        "chatgpt" => {
-            let (mut text, mut usage) = (String::new(), Value::Null);
-            for l in stdout.lines() {
-                let Ok(v) = serde_json::from_str::<Value>(l) else { continue };
-                if v["type"] == "item.completed" && v["item"]["type"] == "agent_message" {
-                    text = v["item"]["text"].as_str().unwrap_or("").to_string();
-                }
-                if v["type"] == "turn.completed" {
-                    let u = &v["usage"];
-                    usage = json!({"input": u["input_tokens"], "cached": u["cached_input_tokens"], "output": u["output_tokens"]});
-                }
-            }
-            (text, usage)
-        }
-        // Gemini: {"response", "session_id", "stats": {"models": {<model>: {"tokens": {prompt, cached, candidates, …}}}}}
-        "gemini" => match serde_json::from_str::<Value>(stdout.trim()) {
-            Ok(v) => {
-                let (mut input, mut cached, mut output) = (0i64, 0i64, 0i64);
-                for m in v["stats"]["models"].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).unwrap_or_default() {
-                    input += m["tokens"]["prompt"].as_i64().unwrap_or(0);
-                    cached += m["tokens"]["cached"].as_i64().unwrap_or(0);
-                    output += m["tokens"]["candidates"].as_i64().unwrap_or(0);
-                }
-                (v["response"].as_str().unwrap_or("").to_string(), json!({"input": input, "cached": cached, "output": output}))
-            }
-            Err(_) => (stdout.trim().to_string(), Value::Null),
-        },
-        "claude" => match serde_json::from_str::<Value>(stdout.trim()) {
-            Ok(v) => {
-                let u = &v["usage"];
-                // `total_cost_usd` is the whole session's running total after a resume (measured:
-                // 0.182 → 0.187 → 0.192 → 0.198 over three small turns), not this run's cost. The
-                // per-run figures are the token counts; the session total is kept under its own name.
-                (v["result"].as_str().unwrap_or("").to_string(),
-                 json!({"input": u["input_tokens"], "cached": u["cache_read_input_tokens"], "cacheWrite": u["cache_creation_input_tokens"],
-                        "output": u["output_tokens"], "sessionCostUsd": v["total_cost_usd"]}))
-            }
-            Err(_) => (stdout.trim().to_string(), Value::Null),
-        },
-        "cursor" => parse_cursor_json(stdout).0,
-        _ => (stdout.trim().to_string(), Value::Null),
-    }
+    parse_full(agent, stdout).0
 }
 
 /// The message put into a resumed conversation: short, because that conversation already knows

@@ -136,6 +136,7 @@ impl Provider for Codex {
             s(if r.allow_edits { "workspace-write" } else { "read-only" }),
             s("--skip-git-repo-check"),
             s("--ephemeral"),
+            s("--json"),
         ];
         args.extend(tool_approval_args());
         if let Some(raw_m) = r.model.map(str::trim).filter(|m| !m.is_empty()) {
