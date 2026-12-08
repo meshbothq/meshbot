@@ -114,6 +114,12 @@ describe("MeshBot Full Conversation Lifecycle E2E", () => {
             fallbackMeta: null,
             createdAt: new Date().toISOString(),
           },
+          // Pre-upgrade threads have a plan row but no plan_saved message.
+          {
+            id: "m-saved-timeout", sender: "meshbot", type: "system",
+            text: "Cursor saved the plan ‘Udbhabon Admin Loading States’. Its final reply timed out.",
+            ticketId: "T-saved", ticketStatus: "failed", createdAt: new Date().toISOString(),
+          },
           {
             id: "m-plan-exec-1",
             sender: "user",
@@ -318,6 +324,9 @@ describe("MeshBot Full Conversation Lifecycle E2E", () => {
     // 1. Verify Timed Out badge, Resend button, and Restart Tunnel button appear in Chat
     const resendBtn = await browser.$("[data-testid='resend-ticket-T-e2e-expired-1']");
     await resendBtn.waitForExist({ timeout: 10000 });
+    expect(await browser.$$("[data-testid='resend-ticket-T-e2e-expired-1']").length).toBe(1);
+    await browser.$("button=Open in Plans").waitForExist();
+    await browser.$("div*=Its final reply timed out.").waitForExist();
     await resendBtn.scrollIntoView();
     await resendBtn.waitForDisplayed({ timeout: 5000 });
     const restartTunnelBtn = await browser.$("[data-testid='restart-tunnel-T-e2e-expired-1']");

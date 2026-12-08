@@ -295,7 +295,7 @@ async fn mcp_plan_lifecycle_plan_mode_brief_and_execute_plan() {
     assert_eq!(diff_during_inplace["totalFiles"], 0, "inplace must not scan main repo untracked files: {diff_during_inplace}");
 
     // When an async plan execution ticket finishes cleanly without the agent calling mesh_update_plan,
-    // finish_with_result must settle the plan to completed and mark remaining pending todos completed.
+    // a successful reply must preserve each todo until it has been explicitly completed.
     core.finish_with_result(
         &inplace_ticket,
         "answered",
@@ -306,13 +306,11 @@ async fn mcp_plan_lifecycle_plan_mode_brief_and_execute_plan() {
     )
     .unwrap();
     let settled_plan = v.get_plan(&plan_id).unwrap().unwrap();
-    assert_eq!(settled_plan["status"], "completed", "plan should auto-settle to completed: {settled_plan}");
-    assert!(
-        settled_plan["todos"].as_array().unwrap().iter().all(|td| td["status"] == "completed"),
-        "all pending todos should auto-complete on fixed finish: {settled_plan}"
-    );
+    assert_eq!(settled_plan["status"], "ready");
+    assert_eq!(settled_plan["todos"][0]["status"], "completed");
+    assert_eq!(settled_plan["todos"][1]["status"], "pending");
     let md_after_finish = std::fs::read_to_string(settled_plan["filePath"].as_str().unwrap()).unwrap();
-    assert!(md_after_finish.contains("status: completed"), "{md_after_finish}");
+    assert!(md_after_finish.contains("status: ready"), "{md_after_finish}");
 
     // Review-only execution finishing must return plan to ready without completing pending todos
     let review_plan = v

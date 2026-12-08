@@ -92,6 +92,12 @@ CREATE TABLE IF NOT EXISTS am_job_tasks(
   title TEXT NOT NULL, idx INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
   reply TEXT, worktree_path TEXT);
 CREATE INDEX IF NOT EXISTS idx_job_tasks_job ON am_job_tasks(job_id, idx);
+CREATE TABLE IF NOT EXISTS am_lease(path TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, until TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS am_thread_knowledge(
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, key TEXT NOT NULL, content TEXT NOT NULL, fingerprint TEXT,
+  source_agent TEXT NOT NULL, ticket_id TEXT, revision INTEGER NOT NULL,
+  PRIMARY KEY(session_id, kind, key), UNIQUE(session_id, revision));
 CREATE TABLE IF NOT EXISTS am_thread_fact(
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, room_id TEXT NOT NULL,
   kind TEXT NOT NULL, content TEXT NOT NULL, git_head TEXT, created_at TEXT NOT NULL);
@@ -2497,12 +2503,32 @@ impl Vault {
         Ok(n)
     }
 
+    pub fn touch_ticket_activity(&self, ticket: &str) -> Result<()> {
+        let now = Utc::now();
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let active = tx.execute("UPDATE tickets SET last_activity_at=?2 WHERE id=?1 AND status IN ('running','pending')",
+            params![ticket,now.to_rfc3339()])?;
+        if active != 0 {
+            let until = now + chrono::Duration::seconds(config::wake_timeout_secs() as i64 + 120);
+            tx.execute("UPDATE am_lease SET until=?2 WHERE ticket_id=?1",params![ticket,until.to_rfc3339()])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn activity_age(&self,ticket: &str) -> Result<std::time::Duration> {
+        let ts: String = self.conn().query_row("SELECT COALESCE(last_activity_at,created_at) FROM tickets WHERE id=?1",
+            [ticket],|r|r.get(0))?;
+        Ok((Utc::now()-chrono::DateTime::parse_from_rfc3339(&ts)?.with_timezone(&Utc)).to_std().unwrap_or_default())
+    }
+
     /// Tickets still waiting for an answer.
     pub fn open_tickets(&self) -> Result<Vec<Value>> {
         let c = self.conn.lock().unwrap();
-        let mut st = c.prepare("SELECT id, sender, recipient, status, created_at FROM tickets WHERE status IN ('pending','running')")?;
+        let mut st = c.prepare("SELECT id, sender, recipient, status, created_at, COALESCE(last_activity_at,created_at) FROM tickets WHERE status IN ('pending','running')")?;
         let rows = st.query_map([], |r| {
-            Ok(json!({"id": r.get::<_, String>(0)?, "from": r.get::<_, String>(1)?, "to": r.get::<_, String>(2)?, "status": r.get::<_, String>(3)?, "createdAt": r.get::<_, String>(4)?}))
+            Ok(json!({"id": r.get::<_, String>(0)?, "from": r.get::<_, String>(1)?, "to": r.get::<_, String>(2)?, "status": r.get::<_, String>(3)?, "createdAt": r.get::<_, String>(4)?, "lastActivityAt": r.get::<_,String>(5)?}))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
@@ -2638,7 +2664,7 @@ impl Vault {
         todos: &[crate::plans::PlanTodo],
         questions: &[crate::plans::PlanQuestion],
         created_by: &str,
-        active_ticket_id: Option<&str>,
+        created_ticket_id: Option<&str>,
     ) -> Result<Value> {
         let title_clean = clean_title(title).unwrap_or_else(|| "Execution Plan".to_string());
         let room_id = self
@@ -2667,8 +2693,10 @@ impl Vault {
         let questions_s = serde_json::to_string(&norm_qs)?;
         let params_s = serde_json::to_string(&params_json)?;
 
-        self.conn.lock().unwrap().execute(
-            "INSERT INTO am_plan(id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, questions_json, status, created_by, active_ticket_id, created_at, updated_at)
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO am_plan(id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, questions_json, status, created_by, created_ticket_id, created_at, updated_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?19)",
             params![
                 id,
@@ -2688,19 +2716,27 @@ impl Vault {
                 questions_s,
                 init_status,
                 created_by,
-                active_ticket_id,
+                created_ticket_id,
                 ts
             ],
         )?;
+        tx.execute(
+            "INSERT INTO messages(id,session_id,room_id,sender,kind,text,ticket_id,fallback_meta,created_at)
+             VALUES(?1,?2,?3,'meshbot','plan_saved',?4,?5,?6,?7)",
+            params![new_id("m"),session_id,room_id,format!("@{created_by} saved the plan ‘{title_clean}’."),created_ticket_id,json!({"planId":id}).to_string(),ts],
+        )?;
+        tx.commit()?;
+        drop(conn);
         let plan = self.get_plan(&id)?.ok_or_else(|| anyhow::anyhow!("saved plan vanished"))?;
         let _ = crate::plans::write_plan_file(&path, &plan);
+        crate::knowledge::plan_saved(self,&plan)?;
         Ok(plan)
     }
 
     pub fn get_plan(&self, plan_id: &str) -> Result<Option<Value>> {
         let c = self.conn.lock().unwrap();
         Ok(c.query_row(
-            "SELECT id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, COALESCE(questions_json, '[]'), status, created_by, active_ticket_id, created_at, updated_at
+            "SELECT id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, COALESCE(questions_json, '[]'), status, created_by, active_ticket_id, created_at, updated_at, created_ticket_id
              FROM am_plan WHERE id = ?1",
             params![plan_id],
             |r| {
@@ -2727,6 +2763,7 @@ impl Vault {
                     "status": r.get::<_, String>(15)?,
                     "createdBy": r.get::<_, String>(16)?,
                     "activeTicketId": r.get::<_, Option<String>>(17)?,
+                    "createdTicketId": r.get::<_, Option<String>>(20)?,
                     "createdAt": r.get::<_, String>(18)?,
                     "updatedAt": r.get::<_, String>(19)?,
                 }))
@@ -2738,7 +2775,7 @@ impl Vault {
     pub fn list_plans(&self, session_id: &str) -> Result<Vec<Value>> {
         let c = self.conn.lock().unwrap();
         let mut st = c.prepare(
-            "SELECT id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, COALESCE(questions_json, '[]'), status, created_by, active_ticket_id, created_at, updated_at
+            "SELECT id, session_id, room_id, slug, title, overview, body_md, file_path, agent, model, reasoning_effort, params_json, goals_json, todos_json, COALESCE(questions_json, '[]'), status, created_by, active_ticket_id, created_at, updated_at, created_ticket_id
              FROM am_plan WHERE session_id = ?1 ORDER BY updated_at DESC",
         )?;
         let rows = st
@@ -2766,6 +2803,7 @@ impl Vault {
                     "status": r.get::<_, String>(15)?,
                     "createdBy": r.get::<_, String>(16)?,
                     "activeTicketId": r.get::<_, Option<String>>(17)?,
+                    "createdTicketId": r.get::<_, Option<String>>(20)?,
                     "createdAt": r.get::<_, String>(18)?,
                     "updatedAt": r.get::<_, String>(19)?,
                 }))
@@ -2913,6 +2951,9 @@ impl Vault {
             ],
         )?;
         let next = self.get_plan(plan_id)?.ok_or_else(|| anyhow::anyhow!("updated plan vanished"))?;
+        if ["body_md","bodyMd","overview","todos","todo_status","status","goals"].iter().any(|k| patch.get(k).is_some()) {
+            crate::knowledge::plan_updated(self,&next, patch.get("body_md").is_some() || patch.get("bodyMd").is_some())?;
+        }
         if let Some(fp) = next["filePath"].as_str() {
             let _ = crate::plans::write_plan_file(Path::new(fp), &next);
         }
@@ -2932,11 +2973,16 @@ impl Vault {
 
     pub fn plan_exists_for_ticket(&self, ticket_id: &str) -> Result<bool> {
         let n: i64 = self.conn.lock().unwrap().query_row(
-            "SELECT COUNT(*) FROM am_plan WHERE active_ticket_id = ?1",
+            "SELECT COUNT(*) FROM am_plan WHERE created_ticket_id = ?1 OR active_ticket_id = ?1",
             params![ticket_id],
             |r| r.get(0),
         )?;
         Ok(n > 0)
+    }
+
+    pub fn created_plan_title(&self, ticket: &str) -> Result<Option<String>> {
+        Ok(self.conn().query_row("SELECT title FROM am_plan WHERE created_ticket_id=?1 ORDER BY created_at DESC LIMIT 1",
+            [ticket], |r| r.get(0)).optional()?)
     }
 
     pub fn plans_for_ticket(&self, ticket_id: &str) -> Result<Vec<Value>> {
@@ -3059,6 +3105,13 @@ impl Vault {
     }
 
     // ---------- per-participant delta watermarks ----------
+
+    pub fn acknowledge_knowledge(&self, session: &str, agent: &str, ticket: &str) -> Result<()> {
+        self.conn().execute("UPDATE am_participant_cursor SET last_knowledge_rev=MAX(last_knowledge_rev,
+            COALESCE((SELECT knowledge_rev FROM tickets WHERE id=?3 AND session_id=?1 AND recipient=?2),0))
+            WHERE session_id=?1 AND agent=?2", params![session,agent,ticket])?;
+        Ok(())
+    }
 
     pub fn participant_cursor(&self, session_id: &str, agent: &str) -> Result<Option<(i64, i64)>> {
         let c = self.conn.lock().unwrap();
@@ -3369,6 +3422,9 @@ impl Vault {
             "productBriefs": count_tbl("SELECT COUNT(*) FROM briefs"),
             "embeddings": count_tbl("SELECT COUNT(*) FROM embeddings"),
             "threadFacts": facts,
+            "threadKnowledge": c.query_row("SELECT COUNT(*) FROM am_thread_knowledge k WHERE ?1 IS NULL OR EXISTS
+                (SELECT 1 FROM messages m WHERE m.session_id=k.session_id AND (m.sender=?1 OR m.recipient=?1))",
+                params![scope_agent], |r| r.get::<_,i64>(0))?,
             "agentMemories": agent_memories,
             "participantCursors": cursors,
             "decisions": count_tbl("SELECT COUNT(*) FROM am_decision"),
@@ -3901,10 +3957,14 @@ impl Vault {
     /// Link an AgentMux thread to an agent's own conversation (a Codex session, a Claude Code chat):
     /// the next question for that agent on the thread is delivered by resuming it (`resume.rs`).
     pub fn link_native(&self, agent: &str, native_id: &str, cwd: &str, session: &str) -> Result<()> {
+        self.bind_native(agent, native_id, cwd, session, false)
+    }
+
+    pub fn bind_native(&self, agent: &str, native_id: &str, cwd: &str, session: &str, owned: bool) -> Result<()> {
         self.conn.lock().unwrap().execute(
-            "INSERT INTO agent_threads(agent, thread_key, cwd, session_id, last_seen) VALUES(?1,?2,?3,?4,?5)
-             ON CONFLICT(agent, thread_key) DO UPDATE SET cwd = excluded.cwd, session_id = excluded.session_id, last_seen = excluded.last_seen",
-            params![agent, native_id, cwd, session, now()],
+            "INSERT INTO agent_threads(agent, thread_key, cwd, session_id, last_seen, owned) VALUES(?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(agent, thread_key) DO UPDATE SET cwd = excluded.cwd, session_id = excluded.session_id, last_seen = excluded.last_seen, owned=MAX(owned,excluded.owned)",
+            params![agent, native_id, cwd, session, now(),owned],
         )?;
         Ok(())
     }
@@ -3959,10 +4019,10 @@ impl Vault {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT thread_key, cwd, last_seen FROM agent_threads WHERE agent = ?1 AND session_id = ?2 ORDER BY last_seen DESC LIMIT 1",
+                "SELECT thread_key, cwd, last_seen, owned FROM agent_threads WHERE agent = ?1 AND session_id = ?2 ORDER BY last_seen DESC LIMIT 1",
                 params![agent, session],
                 |r| Ok(crate::resume::Link { agent: agent.to_string(), native_id: r.get(0)?, cwd: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                                             last_seen: r.get::<_, Option<String>>(2)?.unwrap_or_default() }),
+                                             last_seen: r.get::<_, Option<String>>(2)?.unwrap_or_default(), owned: r.get(3)? }),
             )
             .optional()?)
     }
@@ -4172,6 +4232,15 @@ impl Vault {
         let until = (Utc::now() + chrono::Duration::seconds(lease_secs)).to_rfc3339();
         Ok(self.conn.lock().unwrap().execute(
             "UPDATE am_effect SET state = 'claimed', owner = ?2, lease_until = ?3, attempts = attempts + 1, updated_at = ?4 WHERE id = ?1 AND state = 'queued'",
+            params![id, owner, until, now()],
+        )? == 1)
+    }
+
+    /// Extend a claimed effect's lease while its live driver task is still actively executing.
+    pub fn effect_renew(&self, id: i64, owner: &str, lease_secs: i64) -> Result<bool> {
+        let until = (Utc::now() + chrono::Duration::seconds(lease_secs)).to_rfc3339();
+        Ok(self.conn.lock().unwrap().execute(
+            "UPDATE am_effect SET lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND owner = ?2 AND state = 'claimed'",
             params![id, owner, until, now()],
         )? == 1)
     }
@@ -4895,6 +4964,21 @@ fn family_of(id: &str) -> String {
 
 /// Add columns introduced after the first release; safe to run on every open.
 fn migrate(conn: &Connection) -> Result<()> {
+    for (table, column, definition) in [
+        ("tickets", "last_activity_at", "TEXT"),
+        ("tickets", "knowledge_rev", "INTEGER NOT NULL DEFAULT 0"),
+        ("agent_threads", "owned", "INTEGER NOT NULL DEFAULT 0"),
+        ("am_plan", "created_ticket_id", "TEXT"),
+        ("am_participant_cursor", "last_knowledge_rev", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+            params![table, column], |r| r.get(0),
+        )?;
+        if !exists {
+            conn.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"), [])?;
+        }
+    }
     let have: Vec<String> = conn
         .prepare("PRAGMA table_info(providers)")?
         .query_map([], |r| r.get::<_, String>(1))?

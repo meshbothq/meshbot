@@ -508,6 +508,7 @@ struct SinkState {
     thinking_buf: String,
     text_buf: String,
     last_flush: Instant,
+    heartbeat: Option<Instant>,
     reads: usize,
     searches: usize,
     edits: usize,
@@ -547,6 +548,7 @@ impl StreamSink {
                 thinking_buf: String::new(),
                 text_buf: String::new(),
                 last_flush: Instant::now(),
+                heartbeat: None,
                 reads: 0,
                 searches: 0,
                 edits: 0,
@@ -557,7 +559,49 @@ impl StreamSink {
         })
     }
 
+    fn heartbeat(&self) {
+        let mut state = self.state.lock().unwrap();
+        let interval = std::time::Duration::from_secs(crate::config::wake_timeout_secs().min(10)) / 2;
+        if state.heartbeat.is_none_or(|t| t.elapsed() >= interval) {
+            state.heartbeat = Some(Instant::now());
+            drop(state);
+            let _ = self.core.vault.touch_ticket_activity(&self.ticket_id);
+        }
+    }
+
+    pub fn activity_age(&self) -> Option<std::time::Duration> {
+        self.core.vault.activity_age(&self.ticket_id).ok()
+    }
+
+    fn record_files(&self, line: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { return };
+        let mut paths = Vec::new();
+        if let Some(calls) = v["tool_call"].as_object() {
+            for args in calls.values() {
+                if let Some(p) = args["args"]["path"].as_str() { paths.push(p); }
+            }
+        }
+        if let Some(blocks) = v["message"]["content"].as_array() {
+            for block in blocks {
+                if block["type"] == "tool_use" {
+                    if let Some(p) = block["input"]["file_path"].as_str() { paths.push(p); }
+                }
+            }
+        }
+        if let Some(p) = v["parameters"]["file_path"].as_str() { paths.push(p); }
+        if paths.is_empty() { return; }
+        let vault = &self.core.vault;
+        let Ok(Some(room_id)) = vault.session_room(&self.session_id) else { return };
+        let Ok(Some(room)) = vault.room(&room_id) else { return };
+        let root = crate::knowledge::workspace(vault,&self.session_id,room["workspacePath"].as_str().unwrap_or(""));
+        for path in paths {
+            let _ = crate::knowledge::file(vault,&self.session_id,&root,path,&self.agent,Some(&self.ticket_id));
+        }
+    }
+
     pub fn on_stdout_line(&self, line: &str) {
+        self.heartbeat();
+        self.record_files(line);
         let chunks = {
             let mut st = self.state.lock().unwrap();
             st.parser.parse_stdout_line(line)
@@ -566,6 +610,7 @@ impl StreamSink {
     }
 
     pub fn on_stderr_line(&self, line: &str) {
+        self.heartbeat();
         let chunk = {
             let st = self.state.lock().unwrap();
             st.parser.parse_stderr_line(line)
@@ -576,6 +621,7 @@ impl StreamSink {
     }
 
     pub fn push_delta(&self, kind: StreamKind, delta: &str, tool: Option<String>) {
+        self.heartbeat();
         if delta.is_empty() && tool.is_none() {
             return;
         }

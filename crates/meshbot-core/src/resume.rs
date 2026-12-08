@@ -26,7 +26,7 @@ pub const BUSY_SECS: u64 = 90;
 
 /// Agents whose sessions AgentMux can resume.
 pub fn supports(agent: &str) -> bool {
-    matches!(crate::providers::family_of(agent), "chatgpt" | "claude" | "gemini" | "cursor")
+    matches!(crate::providers::family_of(agent), "chatgpt" | "claude" | "gemini" | "cursor" | "hermes")
 }
 
 /// Agents whose fresh runs AgentMux gives a session id of its own, kept per thread and resumed for
@@ -45,6 +45,7 @@ pub const OWNED_MAX_AGE_HOURS: i64 = 24;
 
 #[derive(Clone, Debug)]
 pub struct Link {
+    pub owned: bool,
     pub agent: String,
     pub native_id: String,
     pub cwd: String,
@@ -171,7 +172,7 @@ pub fn check(vault: &Vault, link: &Link) -> Result<(), String> {
         return Err("resuming is switched off (resume.enabled)".into());
     }
     // A session AgentMux started for this thread: resumed while fresh enough for the cache to pay.
-    if is_owned(&link.native_id) || fam == "cursor" {
+    if link.owned || is_owned(&link.native_id) || fam == "cursor" {
         if vault.setting("resume.agent_sessions").ok().flatten().as_deref() == Some("off") {
             return Err("resuming AgentMux's own agent sessions is switched off (resume.agent_sessions)".into());
         }

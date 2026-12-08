@@ -21,6 +21,7 @@ pub mod local_router;
 pub mod mcp;
 pub mod notes;
 pub mod media;
+pub mod knowledge;
 pub mod memory;
 pub mod openui_spec;
 pub mod plans;

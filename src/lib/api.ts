@@ -464,6 +464,7 @@ export interface ActivitySummary {
   items: string[];
 }
 export interface FallbackMeta {
+  planId?: string;
   fallbackFrom?: string;
   fallbackReason?: string;
   usedProvider?: string;

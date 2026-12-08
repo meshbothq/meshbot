@@ -207,6 +207,7 @@ async fn multi_profile_connection_methods_generic_routing_and_oauth_pkce() {
         std::env::set_var("AGENTMUX_CODEX_BIN", &fake_codex);
     }
     let link = resume::Link {
+        owned: false,
         agent: codex_iso.clone(),
         native_id: "codex-thread-99".into(),
         cwd: ws.to_string_lossy().into(),

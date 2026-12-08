@@ -361,9 +361,13 @@ async fn connect_or_spawn() -> Result<UnixStream> {
 fn hello(agent: &str) -> String {
     let hop: i64 = config::env("HOP").and_then(|v| v.parse().ok()).unwrap_or(0);
     let cwd = std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| ".".into());
-    // A run MeshBot woke for a ticket says so: questions it asks inherit that ticket's read-only flag.
+    // A run MeshBot woke for a ticket carries MESHBOT_TICKET and (for named Bots) MESHBOT_AGENT.
     let ticket = config::env("TICKET").unwrap_or_default();
-    format!("{}\n", json!({"meshbot_hello": {"agent": agent, "cwd": cwd, "hop": hop, "ticket": ticket}}))
+    let effective_agent = config::env("AGENT")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| agent.to_string());
+    format!("{}\n", json!({"meshbot_hello": {"agent": effective_agent, "cwd": cwd, "hop": hop, "ticket": ticket}}))
 }
 
 async fn rpc(

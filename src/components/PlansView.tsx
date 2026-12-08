@@ -41,6 +41,7 @@ const STATUS_TONE: Record<string, "zinc" | "amber" | "green" | "red"> = {
 };
 
 export default function PlansView({
+  initialPlanId,
   ov,
   roomId,
   roomMembers,
@@ -58,6 +59,7 @@ export default function PlansView({
   onOpenChanges,
   onRewound,
 }: {
+  initialPlanId?: string;
   ov: Overview;
   roomId: string;
   roomMembers: string[];
@@ -75,7 +77,7 @@ export default function PlansView({
   onOpenChanges?: () => void;
   onRewound?: () => void;
 }) {
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [selectedId, setSelectedId] = useState(initialPlanId ?? "");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");

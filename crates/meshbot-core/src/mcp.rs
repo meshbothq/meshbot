@@ -291,6 +291,7 @@ pub fn tools() -> Vec<Value> {
             "mesh_create_plan",
             "Author and save a structured Cursor-style .plan.md into the thread's Plans tab (with Goal, Global Constraints, Review Focus, Tasks, Goals, Todos, and optional preferred executor agent/model/reasoning_effort).",
             json!({
+                "ticket": {"type":"string","description":"Originating MeshBot ticket"},
                 "session": {"type": "string", "description": "Thread session id (defaults to your current thread)"},
                 "title": {"type": "string", "description": "Short plan title"},
                 "overview": {"type": "string", "description": "1-2 sentence summary of the plan"},
@@ -347,6 +348,7 @@ pub fn tools() -> Vec<Value> {
             "mesh_update_plan",
             "Update a plan's markdown, todos (e.g. mark completed), goals, status, or executor model/thinking config.",
             json!({
+                "ticket": {"type":"string","description":"Originating MeshBot ticket"},
                 "plan_id": {"type": "string"},
                 "title": {"type": "string"},
                 "overview": {"type": "string"},
@@ -681,17 +683,10 @@ pub async fn handle_scoped(core: &Arc<Core>, ctx: &CallerCtx, req: Value, allowe
                 &audit_summary,
             );
             if audit_ok && !matches!(name.as_str(), "mesh_reply" | "mesh_progress") {
-                let active_tid = ctx
-                    .parent
-                    .clone()
-                    .or_else(|| args.get("ticket").and_then(|v| v.as_str()).map(String::from))
-                    .or_else(|| {
-                        core.vault
-                            .open_tickets_for(&ctx.agent)
-                            .ok()
-                            .and_then(|mut list| list.pop().map(|(id, _)| id))
-                    });
+                let active_tid = originating_ticket(core,ctx,args["ticket"].as_str(),sess_id)
+                    .ok().flatten().and_then(|t| t["id"].as_str().map(String::from));
                 if let Some(tid) = active_tid {
+                    let _ = core.vault.touch_ticket_activity(&tid);
                     let sess = core
                         .vault
                         .ticket(&tid)
@@ -1524,16 +1519,10 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
             Ok(json!({"room": room, "title": room_title, "info": core.vault.room(&room)?}))
         }
         "mesh_create_plan" => {
-            let sess = match arg_str(a, "session").filter(|s| !s.trim().is_empty()) {
-                Some(s) => s.to_string(),
-                None => match ctx.parent.as_deref().and_then(|p| core.vault.ticket(p).ok().flatten()).and_then(|t| t["sessionId"].as_str().map(String::from)) {
-                    Some(s) => s,
-                    None => {
-                        let room = core.lookup_room(ctx, None)?.ok_or_else(|| anyhow::anyhow!("no active thread; pass `session`"))?;
-                        core.vault.latest_session(&room)?.ok_or_else(|| anyhow::anyhow!("room has no active session"))?
-                    }
-                }
-            };
+            let requested = arg_str(a,"session").filter(|s| !s.trim().is_empty());
+            let owner = originating_ticket(core,ctx,arg_str(a,"ticket"),requested)?;
+            let sess = requested.or_else(|| owner.as_ref()?.get("sessionId")?.as_str())
+                .ok_or_else(|| anyhow::anyhow!("no active thread; pass session or ticket"))?.to_string();
             if crate::providers::remote_access(&ctx.agent) && !core.vault.took_part(&sess, &ctx.agent)? {
                 bail!("remote bots may only create plans in threads they participated in");
             }
@@ -1586,7 +1575,7 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
                 &todos,
                 &questions,
                 &ctx.agent,
-                ctx.parent.as_deref(),
+                owner.as_ref().and_then(|t| t["id"].as_str()),
             )?;
             core.emit("plan", json!({
                 "sessionId": sess,
@@ -1634,6 +1623,8 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
                 bail!("remote bots cannot update saved plans directly");
             }
             let pid = arg_str(a, "plan_id").unwrap_or("").trim();
+            let plan = core.vault.get_plan(pid)?.ok_or_else(|| anyhow::anyhow!("unknown plan"))?;
+            originating_ticket(core,ctx,arg_str(a,"ticket"),plan["sessionId"].as_str())?;
             let updated = core.vault.update_plan(pid, a)?;
             core.emit("plan", json!({"sessionId": updated["sessionId"], "planId": pid, "action": "updated"}));
             Ok(updated)
@@ -1748,21 +1739,11 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
             Ok(json!({"updated": true, "key": key, "value": val}))
         }
         "mesh_progress" => {
-            let tid = arg_str(a, "ticket")
-                .map(String::from)
-                .or_else(|| ctx.parent.clone())
-                .or_else(|| {
-                    core.vault
-                        .open_tickets_for(&ctx.agent)
-                        .ok()
-                        .and_then(|mut list| list.pop().map(|(id, _)| id))
-                })
-                .ok_or_else(|| anyhow::anyhow!("no active ticket found for @{}", ctx.agent))?;
-            let sess = core
-                .vault
-                .ticket(&tid)?
-                .and_then(|t| t["sessionId"].as_str().map(String::from))
-                .unwrap_or_default();
+            let t = originating_ticket(core,ctx,arg_str(a,"ticket"),None)?
+                .ok_or_else(|| anyhow::anyhow!("no active ticket found for @{}",ctx.agent))?;
+            let tid = t["id"].as_str().unwrap_or("");
+            let sess = t["sessionId"].as_str().unwrap_or("");
+            core.vault.touch_ticket_activity(tid)?;
             let prov = crate::providers::family_of(&ctx.agent);
             if let Some(st) = arg_str(a, "status").map(str::trim).filter(|s| !s.is_empty()) {
                 core.emit("ticket_stream", json!({"ticketId": tid, "sessionId": sess, "agent": ctx.agent, "provider": prov, "kind": "status", "delta": st}));
@@ -1776,6 +1757,90 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
             Ok(json!({"ok": true, "ticket": tid}))
         }
         _ => bail!("unknown tool '{name}'"),
+    }
+}
+
+/// Resolve the run that owns an MCP call. An explicit thread may also be used outside a run.
+fn originating_ticket(core: &Core, ctx: &CallerCtx, explicit: Option<&str>, session: Option<&str>) -> Result<Option<Value>> {
+    if let (Some(parent), Some(id)) = (ctx.parent.as_deref(), explicit) {
+        if parent != id {
+            bail!("ticket does not match this run");
+        }
+    }
+    let specified = ctx.parent.as_deref().or(explicit);
+    let room = if specified.is_none() && session.is_none() {
+        core.lookup_room(ctx, None)?
+    } else {
+        None
+    };
+
+    // Match the caller directly (`ctx.agent`) AND any named Bot backed by `ctx.agent`'s provider
+    // (when e.g. `claude` MCP shim runs under `--agent claude` for a `bot:claude-coder-2` ticket).
+    let mut agent_ids = vec![ctx.agent.clone()];
+    if !ctx.agent.contains(':') {
+        if let Ok(bots) = core.vault.list_bots() {
+            for b in bots {
+                if (b.primary_provider == ctx.agent || b.fallbacks.iter().any(|fb| fb.provider_id == ctx.agent))
+                    && !agent_ids.iter().any(|x| x == &b.id)
+                {
+                    agent_ids.push(b.id);
+                }
+            }
+        }
+    }
+
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut candidates = Vec::new();
+    for ag in agent_ids {
+        for (id, _) in core.vault.open_tickets_for(&ag)? {
+            if !seen_ids.insert(id.clone()) {
+                continue;
+            }
+            if specified.is_some_and(|s| s != id) {
+                continue;
+            }
+            let Some(t) = core.vault.ticket(&id)? else { continue };
+            if session.is_some_and(|s| t["sessionId"] != s)
+                || room.as_deref().is_some_and(|r| t["roomId"] != r)
+            {
+                continue;
+            }
+            candidates.push(t);
+        }
+    }
+    // If explicit ticket was passed and it already finished (`answered` / `expired`) with a matching
+    // agent/bot while a late MCP update arrives during wrap-up, check the ticket row directly.
+    if candidates.is_empty() {
+        if let Some(spec_id) = specified {
+            if let Some(t) = core.vault.ticket(spec_id)? {
+                let to = t["to"].as_str().unwrap_or("");
+                let same_owner = to == ctx.agent
+                    || core
+                        .vault
+                        .resolve_bot(to)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|b| b.primary_provider == ctx.agent || b.fallbacks.iter().any(|fb| fb.provider_id == ctx.agent));
+                if same_owner
+                    && session.is_none_or(|s| t["sessionId"] == s)
+                    && matches!(t["status"].as_str(), Some("pending" | "running"))
+                {
+                    candidates.push(t);
+                }
+            }
+        }
+    }
+    match candidates.len() {
+        0 if specified.is_some() => bail!("ticket is not an open ticket for this agent and thread"),
+        0 => Ok(None),
+        1 => Ok(candidates.pop()),
+        _ => {
+            let choices: Vec<_> = candidates
+                .iter()
+                .map(|t| json!({"ticket": t["id"], "session": t["sessionId"]}))
+                .collect();
+            bail!("multiple active tickets; pass the originating ticket: {}", json!(choices));
+        }
     }
 }
 
@@ -1904,7 +1969,7 @@ async fn brief(core: &Arc<Core>, ctx: &CallerCtx, a: &Value) -> Result<Value> {
     let approval = core.vault.approval(&session)?;
     let native_sessions = core.vault.native_threads_for_session(&session)?;
     let mut out = json!({"room": room, "roomName": room_v["title"], "session": session, "thread": thread,
-                         "summary": memory::clip(&summary, 2400), "summaryBy": engine, "facts": facts,
+                         "summary": memory::clip(&summary, 2400), "summaryBy": engine, "facts": facts, "knowledge": crate::knowledge::entries(&core.vault,&session,0,60)?, "plans":core.vault.list_plans(&session)?,
                          "approval": approval, "nativeSessions": native_sessions, "recent": recent, "otherMatches": others,
                          "attachments": crate::media::list_for_session(&core.vault, &session).unwrap_or_default()});
     if let Some(q) = arg_str(a, "question") {

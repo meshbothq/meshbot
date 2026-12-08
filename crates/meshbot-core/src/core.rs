@@ -1039,13 +1039,14 @@ impl Core {
 
         // Milestone 4: the bot's own conversation on this thread, resumed, comes first
         // (even when wake_kind is "inbox", e.g. Codex desktop app conversations).
-        if bot.as_ref().is_none_or(|b| b.harness != "hermes") && crate::resume::supports(&primary_prov) {
+        let resume_provider = if bot.as_ref().is_some_and(|b| b.harness == "hermes") { "hermes" } else { &primary_prov };
+        if crate::resume::supports(resume_provider) {
             if let Ok(Some(link)) = self.vault.native_for(&to, t["sessionId"].as_str().unwrap_or("")) {
                 let mut check_link = link.clone();
-                check_link.agent = primary_prov.clone();
+                check_link.agent = resume_provider.to_string();
                 match crate::resume::check(&self.vault, &check_link) {
                     Ok(()) => {
-                        if self.run_resumed_with(&ticket_id, &t, &link, &primary_prov, bot.as_ref()).await {
+                        if self.run_resumed_with(&ticket_id, &t, &check_link, resume_provider, bot.as_ref()).await {
                             return;
                         }
                     }
@@ -1178,13 +1179,14 @@ impl Core {
                     .unwrap_or_else(|| "cli".into())
             };
 
-            let mut env = vec![
-                ("MESHBOT_TICKET".to_string(), ticket_id.to_string()),
-                ("MESHBOT_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
-                ("AGENTMUX_TICKET".to_string(), ticket_id.to_string()),
-                ("AGENTMUX_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
-                ("AGENTMUX_AGENT".to_string(), to.clone()),
-            ];
+        let mut env = vec![
+            ("MESHBOT_TICKET".to_string(), ticket_id.to_string()),
+            ("MESHBOT_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
+            ("MESHBOT_AGENT".to_string(), to.clone()),
+            ("AGENTMUX_TICKET".to_string(), ticket_id.to_string()),
+            ("AGENTMUX_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
+            ("AGENTMUX_AGENT".to_string(), to.clone()),
+        ];
             if let Some(b) = bot {
                 env.extend(crate::harness::for_bot(b).prepare_env(&self.vault, b, &cand.provider_id));
             } else {
@@ -1418,7 +1420,7 @@ impl Core {
                     }
                     if !cand.is_fallback {
                         if let Some(id) = json_sid.as_deref().or(wake_session.as_deref()) {
-                            let _ = self.vault.link_native(&to, id, &ws, t["sessionId"].as_str().unwrap_or(""));
+                            let _ = self.vault.bind_native(&to, id, &ws, t["sessionId"].as_str().unwrap_or(""),true);
                         }
                     }
                     let (mut text, mut result) = crate::brief::parse_result(&raw_text);
@@ -1475,7 +1477,7 @@ impl Core {
         provider_id: &str,
         bot: Option<&crate::bots::BotConfig>,
     ) -> bool {
-        let to = link.agent.as_str();
+        let to = t["to"].as_str().unwrap_or(&link.agent);
         let from = t["from"].as_str().unwrap_or("");
         let room = t["roomId"].as_str().unwrap_or("");
         let r = self.vault.room(room).ok().flatten().unwrap_or(json!({}));
@@ -1498,6 +1500,7 @@ impl Core {
         let mut env = vec![
             ("MESHBOT_TICKET".to_string(), ticket_id.to_string()),
             ("MESHBOT_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
+            ("MESHBOT_AGENT".to_string(), to.to_string()),
             ("AGENTMUX_TICKET".to_string(), ticket_id.to_string()),
             ("AGENTMUX_HOP".to_string(), t["hop"].as_i64().unwrap_or(1).to_string()),
             ("AGENTMUX_AGENT".to_string(), to.to_string()),
@@ -2090,6 +2093,12 @@ impl Core {
             "expired" => format!("@{to} has not answered yet: {text}"),
             _ => format!("@{to} could not answer: {text}"),
         };
+        let body = if matches!(status,"failed"|"expired") && (text.contains("did not answer within") || text.contains("timed out") || status=="expired") {
+            match self.vault.created_plan_title(ticket_id)? {
+                Some(title) => format!("@{to} saved the plan ‘{title}’. Its final reply timed out."),
+                None => body,
+            }
+        } else { body };
         let msg_model = t["model"].as_str().filter(|_| status == "answered");
         let msg = self.vault.add_message_with_meta(&sess, &room, sender, Some(&from), kind, &body, code, Some(ticket_id), msg_model, fallback_meta)?;
         if let Some(mid) = msg["id"].as_str() {
@@ -2159,6 +2168,7 @@ impl Core {
             }
             if status == "answered" {
                 let _ = self.vault.advance_participant_cursor(&sess, &to);
+                let _ = self.vault.acknowledge_knowledge(&sess,&to,ticket_id);
             }
         }
 
@@ -2273,13 +2283,28 @@ impl Core {
     }
 
     /// Drive a queued "dispatch" effect: claim it with a lease covering the longest wake, run the
-    /// ticket (resume, webhook, CLI or inbox), and record that it ran.
+    /// ticket (resume, webhook, CLI or inbox), and renew the lease periodically while alive.
     pub(crate) async fn drive_dispatch(self: Arc<Self>, eid: i64, ticket: String) {
         let lease = config::wake_timeout_secs().max(config::webhook_timeout_secs()) as i64 + 120;
         if !self.vault.effect_claim(eid, owner(), lease).unwrap_or(false) {
             return;
         }
+        let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+        let vault_renew = self.vault.clone();
+        let renew_handle = tokio::spawn(async move {
+            let interval = Duration::from_secs(30);
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep(interval) => {
+                        let _ = vault_renew.effect_renew(eid, owner(), lease);
+                    }
+                    _ = stop_rx.changed() => break,
+                }
+            }
+        });
         self.clone().run_ticket(ticket).await;
+        let _ = stop_tx.send(true);
+        let _ = renew_handle.await;
         let _ = self.vault.effect_finish(eid, owner(), "done", "");
     }
 
@@ -2308,6 +2333,8 @@ impl Core {
         if status != "answered" {
             return;
         }
+        let root = Path::new(wt.as_deref().unwrap_or(ws));
+        let _ = crate::knowledge::record(&self.vault,session_id,root,text,ticket["to"].as_str().unwrap_or(""),ticket["id"].as_str());
         let summary = result.and_then(|r| r["summary"].as_str()).filter(|s| !s.trim().is_empty()).unwrap_or(text);
         if ticket["readOnly"] == true {
             let _ = self.vault.record_thread_fact(session_id, room_id, "plan", summary, h);
@@ -2423,6 +2450,10 @@ impl Core {
                     rt.spawn(self.clone().drive_job_notify(id, ticket));
                 }
                 ("dispatch", _) => {
+                    if old.as_deref() == Some(owner()) {
+                        // This exact live process owns the effect; do not abandon our own active run.
+                        continue;
+                    }
                     let started = self.vault.runs(&ticket).unwrap_or_default().iter().any(|r| r["mode"] != "skipped-resume")
                         || self.vault.ticket(&ticket).ok().flatten().is_some_and(|t| t["status"] == "running");
                     if !started {
@@ -2461,7 +2492,7 @@ impl Core {
         let now = chrono::Utc::now();
         let mut n = 0;
         for t in self.vault.open_tickets().unwrap_or_default() {
-            let (Some(id), Some(to), Some(made)) = (t["id"].as_str(), t["to"].as_str(), t["createdAt"].as_str()) else { continue };
+            let (Some(id), Some(to), Some(made)) = (t["id"].as_str(), t["to"].as_str(), t["lastActivityAt"].as_str()) else { continue };
             let window = match kinds.get(to).map(String::as_str) {
                 Some("cli") | Some("api") => config::wake_timeout_secs(),
                 Some("webhook") => config::webhook_timeout_secs(),
@@ -3205,7 +3236,9 @@ impl Core {
         let read_only = t["readOnly"].as_bool() == Some(true);
         let outcome = result.and_then(|r| r["outcome"].as_str());
         for plan in plans {
-            if plan["status"].as_str() != Some("executing") {
+            let cur_status = plan["status"].as_str().unwrap_or("");
+            let is_active_exec = plan["activeTicketId"].as_str() == Some(ticket_id);
+            if cur_status != "executing" && !(cur_status == "failed" && status == "answered" && is_active_exec) {
                 continue;
             }
             let Some(pid) = plan["id"].as_str() else { continue };
@@ -3217,25 +3250,9 @@ impl Core {
             } else if outcome == Some("partial") {
                 "ready"
             } else {
-                // Execution completed cleanly: mark any still-pending/in-progress todos as completed.
-                if let Some(todos) = plan["todos"].as_array() {
-                    let updates: Vec<Value> = todos
-                        .iter()
-                        .filter_map(|td| {
-                            let id = td["id"].as_str()?;
-                            let st = td["status"].as_str().unwrap_or("pending");
-                            if matches!(st, "pending" | "in_progress") {
-                                Some(json!({"id": id, "status": "completed"}))
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
-                    if !updates.is_empty() {
-                        patch.insert("todoStatus".to_string(), Value::Array(updates));
-                    }
-                }
-                "completed"
+                if plan["todos"].as_array().is_some_and(|items| items.iter().any(|td| !matches!(td["status"].as_str(),Some("completed"|"cancelled")))) {
+                    "ready"
+                } else { "completed" }
             };
             patch.insert("status".to_string(), json!(next_status));
             if self.vault.update_plan(pid, &Value::Object(patch)).is_ok() {

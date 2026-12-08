@@ -60,7 +60,7 @@ async fn an_editing_run_gets_its_own_worktree_and_cannot_commit() {
     let l = std::fs::read_to_string(&log).unwrap();
     assert!(l.contains("commit-exit=1"), "{l}");
     assert_eq!(git(&wt, &["log", "--oneline"]).lines().count(), 1, "no agent commit");
-    assert_eq!(git(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]), format!("agentmux/{}", session.trim_start_matches("sess-")));
+    assert_eq!(git(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]), format!("meshbot/{}", session.trim_start_matches("sess-")));
     // The run records where it worked and what it changed, and the project's check flagged it.
     let run = &v.runs(&t1).unwrap()[0];
     assert_eq!(run["usage"]["filesChanged"][0], "app.txt", "{run}");

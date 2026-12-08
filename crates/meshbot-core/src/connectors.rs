@@ -60,20 +60,46 @@ pub fn ensure_bin_link() -> Result<PathBuf> {
         }
         std::fs::rename(&tmp, &target)?;
     }
-    let exe = target;
-    if link.symlink_metadata().is_ok() {
-        std::fs::remove_file(&link)?;
-    }
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(&exe, &link).with_context(|| format!("symlink {}", link.display()))?;
-        let legacy_link = config::bin_dir().join("agentmux");
-        if legacy_link.symlink_metadata().is_ok() {
-            let _ = std::fs::remove_file(&legacy_link);
-        }
-        let _ = std::os::unix::fs::symlink(&link, &legacy_link);
+        install_alias(&target, &link)?;
+        install_alias(&link, &config::bin_dir().join("agentmux"))?;
     }
     Ok(link)
+}
+
+#[cfg(unix)]
+fn install_alias(target: &Path, link: &Path) -> Result<()> {
+    // The standalone binary may already live at this path. Replacing it with a
+    // symlink to itself would break every MCP client on the next launch.
+    if link == target || std::fs::canonicalize(link).ok().is_some_and(|current| {
+        std::fs::canonicalize(target).is_ok_and(|resolved| resolved == current)
+    }) {
+        return Ok(());
+    }
+    let temp = link.with_extension(format!("link-{}", uuid::Uuid::new_v4()));
+    std::os::unix::fs::symlink(target, &temp)?;
+    if let Err(err) = std::fs::rename(&temp, link) {
+        let _ = std::fs::remove_file(temp);
+        return Err(err).with_context(|| format!("install link {}", link.display()));
+    }
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn standalone_binary_survives_alias_refresh() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let binary = dir.join("meshbot");
+    let alias = dir.join("agentmux");
+    std::fs::write(&binary, "standalone").unwrap();
+    install_alias(&binary, &binary).unwrap();
+    install_alias(&binary, &alias).unwrap();
+    install_alias(&alias, &binary).unwrap();
+    assert_eq!(std::fs::read_to_string(alias).unwrap(), "standalone");
+    assert!(binary.symlink_metadata().unwrap().is_file());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 pub fn detect(agent: &str) -> Value {

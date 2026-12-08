@@ -322,19 +322,27 @@ pub async fn run_spec_stream(
         buf
     });
 
-    let wait_res = tokio::time::timeout(Duration::from_secs(config::wake_timeout_secs()), child.wait())
-        .await;
-    let status = match wait_res {
-        Ok(Ok(st)) => st,
-        Ok(Err(e)) => return Err(e.into()),
-        Err(_) => {
-            let _ = child.kill().await;
-            let _ = out_task.await;
-            let _ = err_task.await;
-            if let Some(s) = &sink {
-                s.flush();
+    let idle = Duration::from_secs(config::wake_timeout_secs());
+    let hard = Duration::from_secs(config::env("WAKE_MAX_SECS").and_then(|s| s.parse().ok()).unwrap_or(1200));
+    let started = tokio::time::Instant::now();
+    let mut delay = idle.min(hard);
+    let status = loop {
+        match tokio::time::timeout(delay, child.wait()).await {
+            Ok(status) => break status?,
+            Err(_) => {
+                let elapsed = started.elapsed();
+                let age = sink.as_ref().and_then(|s| s.activity_age()).unwrap_or(elapsed);
+                if elapsed >= hard || age >= idle {
+                    let _ = child.kill().await;
+                    out_task.abort();
+                    err_task.abort();
+                    if let Some(s) = &sink { s.flush(); }
+                    let limit = if elapsed >= hard { hard } else { idle };
+                    bail!("@{agent} did not answer within {}s ({})",limit.as_secs(),
+                        if elapsed >= hard { "maximum run time" } else { "idle timeout" });
+                }
+                delay = (idle-age).min(hard-elapsed);
             }
-            bail!("@{agent} did not answer within {}s", config::wake_timeout_secs());
         }
     };
 

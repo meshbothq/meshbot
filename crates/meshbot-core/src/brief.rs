@@ -14,9 +14,9 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Context budget (bytes), not counting the question.
-pub const CONTEXT_MAX: usize = 4096;
+pub const CONTEXT_MAX: usize = 8192;
 /// Compact delta budget (bytes) prepended when resuming a warm agent after other agents spoke.
-pub const DELTA_MAX: usize = 1536;
+pub const DELTA_MAX: usize = 3072;
 const IDENTITY: usize = 320;
 const RULES: usize = 896;
 const AGENT_MEMORY: usize = 384;
@@ -28,7 +28,7 @@ const DIFFSTAT: usize = 512;
 const FILES: usize = 288;
 
 /// Clip to `max` bytes at a char boundary, marking the cut.
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     let s = s.trim();
     if s.len() <= max {
         return s.to_string();
@@ -178,7 +178,14 @@ pub fn build(vault: &Vault, t: &Value, room: &Value, allow_edits: bool) -> Resul
     prefix.push('\n');
 
     // ── volatile tail ──
-    let mut tail = String::new();
+    let ctx_max = vault
+        .setting("brief.context_max_bytes")
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse::<usize>().ok())
+        .map(|n| n.clamp(1024, 16384))
+        .unwrap_or(CONTEXT_MAX);
+    let mut tail = crate::knowledge::section(vault,t,room,None,ctx_max.saturating_sub(prefix.len()+4).min(3600))?;
     let mut state_lines = vec![];
     if let Some(r) = vault.latest_result(session)? {
         state_lines.push(format!(
@@ -257,13 +264,6 @@ pub fn build(vault: &Vault, t: &Value, room: &Value, allow_edits: bool) -> Resul
         tail.push_str(&format!("## Attached files (open them from disk)\n{}\n\n", clip(&list.join("\n"), FILES)));
     }
     // Whatever the sections came to, the context stays within budget (the prefix is kept whole).
-    let ctx_max = vault
-        .setting("brief.context_max_bytes")
-        .ok()
-        .flatten()
-        .and_then(|v| v.parse::<usize>().ok())
-        .map(|n| n.clamp(1024, 16384))
-        .unwrap_or(CONTEXT_MAX);
     if prefix.len() + tail.len() > ctx_max {
         tail = clip(&tail, ctx_max.saturating_sub(prefix.len()));
         tail.push_str("\n\n");
@@ -279,6 +279,7 @@ pub fn build(vault: &Vault, t: &Value, room: &Value, allow_edits: bool) -> Resul
              Optionally also render a ```openui-lang `PlanClarify(planId, title, questions)` card inline in chat (see `mesh_ui_guide`). While any question is pending, the plan stays in `needs_clarification` until resolved.\n\n",
         );
     }
+    if let Some(id) = t["id"].as_str() { tail.push_str(&format!("MeshBot ticket: {id}\n")); }
     tail.push_str(&format!("## Question from @{}\n{}\n", t["from"].as_str().unwrap_or(""), t["question"].as_str().unwrap_or("")));
     Ok(Brief { prefix, tail })
 }
@@ -303,11 +304,21 @@ pub fn build_delta(vault: &Vault, t: &Value, room: &Value) -> Result<Option<Stri
         .filter(|m| m["sender"].as_str() != Some(to) && m["type"].as_str() != Some("system"))
         .collect();
 
-    if new_facts.is_empty() && new_msgs.is_empty() {
+    let delta_max = vault
+        .setting("brief.delta_max_bytes")
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse::<usize>().ok())
+        .map(|n| n.clamp(512, 8192))
+        .unwrap_or(DELTA_MAX);
+    let rev = crate::knowledge::watermark(vault,session,to)?;
+    let knowledge = crate::knowledge::section(vault,t,room,Some(rev),delta_max.saturating_sub(64).min(1600))?;
+    if new_facts.is_empty() && new_msgs.is_empty() && knowledge.is_empty() {
         return Ok(None);
     }
 
     let mut out = String::from("## While you were away in this thread\n");
+    if !knowledge.is_empty() { out.push_str(&knowledge); out.push('\n'); }
     if !new_facts.is_empty() {
         let fact_lines: Vec<String> = new_facts
             .iter()
@@ -346,13 +357,6 @@ pub fn build_delta(vault: &Vault, t: &Value, room: &Value) -> Result<Option<Stri
     if !stat.is_empty() {
         out.push_str(&format!("\nWorktree/repo diff --stat:\n{}\n", clip(&stat, 360)));
     }
-    let delta_max = vault
-        .setting("brief.delta_max_bytes")
-        .ok()
-        .flatten()
-        .and_then(|v| v.parse::<usize>().ok())
-        .map(|n| n.clamp(512, 8192))
-        .unwrap_or(DELTA_MAX);
     Ok(Some(clip(&out, delta_max)))
 }
 

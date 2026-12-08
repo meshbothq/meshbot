@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Brain,
@@ -88,6 +88,7 @@ import type { SubmitUiActionFn } from "./components/OpenUIBlock";
 import SettingsModal from "./components/SettingsModal";
 import ChangesView from "./components/ChangesView";
 import PlansView from "./components/PlansView";
+import PlanTodoList from "./components/PlanTodoList";
 import PlanExecutionCard, {
   parsePlanDispatchMessage,
 } from "./components/PlanExecutionCard";
@@ -103,6 +104,7 @@ type Reply = { status: string; text: string };
 
 function MessageRow({
   m,
+  hasErrorRow,
   sessionId,
   bots,
   plans,
@@ -116,12 +118,13 @@ function MessageRow({
   onUiStateChanged,
 }: {
   m: Message;
+  hasErrorRow: boolean;
   sessionId?: string | null;
   bots?: BotConfig[];
   plans?: ThreadPlan[];
   linkedPlan?: ThreadPlan;
   onPlanUpdated?: () => void;
-  onOpenPlans?: () => void;
+  onOpenPlans?: (planId?: string) => void;
   onOpenFileChange?: (target: { worktree?: string; path: string }) => void;
   onRetryTicket?: (ticketId: string, overrideTo?: string) => Promise<void>;
   onRestartTunnel?: () => Promise<void>;
@@ -133,8 +136,9 @@ function MessageRow({
   const [restartingTunnel, setRestartingTunnel] = useState(false);
   const system = m.sender === "meshbot" || m.sender === "agentmux";
   // MeshBot's own lines are either a failed answer or a notice (rename, merge, guard).
+  const savedPlan = m.type === "plan_saved" ? plans?.find((p) => p.id === m.fallbackMeta?.planId) : undefined;
   const failed =
-    system && /could not answer|has not answered|wake failed|expired|returned HTTP 530|0 MeshBot MCP calls/.test(m.text);
+    system && /could not answer|has not answered|wake failed|expired|returned HTTP 530|0 MeshBot MCP calls|final reply timed out/.test(m.text);
   const name =
     m.sender === "user" ? "You" : system ? m.sender : agentMeta(m.sender).name;
   const planDispatch = !system ? parsePlanDispatchMessage(m.text) : null;
@@ -146,7 +150,7 @@ function MessageRow({
     (m.ticketStatus === "failed" ||
       m.ticketStatus === "expired" ||
       m.ticketStatus === "cancelled");
-  const showResendOnAsk = m.type === "a2a_request" && ticketFailed;
+  const showResendOnAsk = m.type === "a2a_request" && ticketFailed && !hasErrorRow;
   const showResendOnErr = system && failed && ticketFailed;
   const mentionsTunnel =
     /public tunnel|530|cloudflared/i.test(m.text);
@@ -200,7 +204,13 @@ function MessageRow({
               <Badge tone="amber">notice</Badge>
             ))}
         </div>
-        {system ? (
+        {m.type === "plan_saved" ? (
+          <div className="mt-2 rounded-lg border border-white/10 p-3">
+            <div>{m.text}</div>
+            {savedPlan && <PlanTodoList compact todos={savedPlan.todos} />}
+            <button className="mt-2 text-xs text-sky-300" onClick={() => onOpenPlans?.(m.fallbackMeta?.planId)}>Open in Plans</button>
+          </div>
+        ) : system ? (
           <div
             className={`mt-1 select-text whitespace-pre-wrap break-words text-[13px] leading-relaxed ${failed ? "text-red-300" : "text-amber-200/90"}`}
           >
@@ -212,7 +222,7 @@ function MessageRow({
             livePlan={liveDispatchPlan}
             rawText={m.text}
             onPlanUpdated={onPlanUpdated}
-            onOpenPlan={() => onOpenPlans?.()}
+            onOpenPlan={() => onOpenPlans?.(planDispatch.planId)}
           />
         ) : (
           <Markdown
@@ -241,7 +251,7 @@ function MessageRow({
                 plan={linkedPlan}
                 compact
                 onUpdated={onPlanUpdated}
-                onOpenPlan={onOpenPlans}
+                onOpenPlan={() => onOpenPlans?.(linkedPlan.id)}
               />
             </div>
           )}
@@ -254,11 +264,7 @@ function MessageRow({
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
             <button
               type="button"
-              data-testid={
-                showResendOnAsk
-                  ? `resend-ticket-${m.ticketId}`
-                  : `resend-error-${m.ticketId}`
-              }
+              data-testid={`resend-ticket-${m.ticketId}`}
               disabled={retrying}
               onClick={async () => {
                 setRetrying(true);
@@ -284,11 +290,7 @@ function MessageRow({
             </button>
             {activeBots.length > 1 && (
               <select
-                data-testid={
-                  showResendOnAsk
-                    ? `resend-bot-select-${m.ticketId}`
-                    : `resend-error-bot-select-${m.ticketId}`
-                }
+                data-testid={`resend-bot-select-${m.ticketId}`}
                 value={altBot}
                 onChange={(e) => setAltBot(e.target.value)}
                 className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-zinc-300 outline-none"
@@ -445,6 +447,7 @@ export default function App() {
   const [log, setLog] = useState<MuxEvent[]>([]);
   const [rightTab, setRightTab] = useState<RightTab>("monitor");
   const [browserEventSeq, setBrowserEventSeq] = useState(0);
+  const [openedPlanId, setOpenedPlanId] = useState<string>();
   const [centerTab, setCenterTab] = useState<CenterTab>("chat");
   const [focusChangeFile, setFocusChangeFile] = useState<{
     worktree?: string;
@@ -690,6 +693,7 @@ export default function App() {
       if (e.kind === "plan") {
         if (!e.data?.sessionId || e.data.sessionId === sessionRef.current) {
           loadPlans();
+          loadMessages();
           if (e.data?.action === "rewound") loadDiff();
         }
       }
@@ -741,10 +745,21 @@ export default function App() {
     loadPlans();
   }, [sessionId, loadMessages, loadDiff, loadPlans]);
 
+  // Older versions stored the plan and its author without a chat message.
+  const timeline = useMemo(() => {
+    const shown = new Set(messages.filter((m) => m.type === "plan_saved").map((m) => m.fallbackMeta?.planId));
+    const historical = plans.filter((p) => p.sessionId === sessionId && !shown.has(p.id));
+    if (historical.length === 0) return messages;
+    const cards: Message[] = historical.map((p) => ({
+      id: `plan-saved-${p.id}`, sender: "meshbot", recipient: null, type: "plan_saved",
+      text: `@${p.createdBy} saved the plan ‘${p.title}’.`,
+      codeBlock: null, ticketId: null, createdAt: p.createdAt, fallbackMeta: { planId: p.id },
+    }));
+    return [...messages, ...cards].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  }, [messages, plans, sessionId]);
+  const errorTickets = new Set(messages.filter((m) => m.type === "system" && /could not answer|has not answered|wake failed|expired|returned HTTP 530|0 MeshBot MCP calls|final reply timed out/.test(m.text)).map((m) => m.ticketId));
   const visibleMessages =
-    messages.length > visibleCount
-      ? messages.slice(-visibleCount)
-      : messages;
+    timeline.slice(-visibleCount);
 
   useLayoutEffect(() => {
     const el = chatScrollRef.current;
@@ -1706,12 +1721,12 @@ export default function App() {
               el.scrollHeight - el.scrollTop - el.clientHeight < 80;
             if (
               el.scrollTop < 64 &&
-              visibleCount < messages.length &&
+              visibleCount < timeline.length &&
               prependAnchorRef.current === null
             ) {
               prependAnchorRef.current = el.scrollHeight;
               setVisibleCount((c) =>
-                Math.min(messages.length, c + THREAD_PAGE_SIZE),
+                Math.min(timeline.length, c + THREAD_PAGE_SIZE),
               );
             }
           }}
@@ -1805,6 +1820,7 @@ export default function App() {
             />
           ) : centerTab === "plans" && sessionId ? (
             <PlansView
+              initialPlanId={openedPlanId}
               ov={ov}
               roomId={room.id}
               roomMembers={room.participants}
@@ -1831,11 +1847,11 @@ export default function App() {
                 loadDiff();
               }}
             />
-          ) : messages.length === 0 ? (
+          ) : timeline.length === 0 ? (
             <Starter ov={ov} room={room} onPick={(id) => setTo(id)} />
           ) : (
             <>
-              {messages.length > visibleCount && (
+              {timeline.length > visibleCount && (
                 <div className="flex justify-center border-b border-white/5 py-2">
                   <button
                     type="button"
@@ -1844,12 +1860,12 @@ export default function App() {
                       const el = chatScrollRef.current;
                       if (el) prependAnchorRef.current = el.scrollHeight;
                       setVisibleCount((c) =>
-                        Math.min(messages.length, c + THREAD_PAGE_SIZE),
+                        Math.min(timeline.length, c + THREAD_PAGE_SIZE),
                       );
                     }}
                     className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
                   >
-                    ↑ Load older ({messages.length - visibleCount} more)
+                    ↑ Load older ({timeline.length - visibleCount} more)
                   </button>
                 </div>
               )}
@@ -1857,6 +1873,7 @@ export default function App() {
                 <MessageRow
                   key={m.id}
                   m={m}
+                  hasErrorRow={errorTickets.has(m.ticketId)}
                   sessionId={sessionId}
                   bots={ov?.bots}
                   plans={plans}
@@ -1870,7 +1887,10 @@ export default function App() {
                     loadPlans();
                     loadMessages();
                   }}
-                  onOpenPlans={() => setCenterTab("plans")}
+                  onOpenPlans={(id) => {
+                    setOpenedPlanId(id);
+                    setCenterTab("plans");
+                  }}
                   onOpenFileChange={(target) => {
                     setFocusChangeFile(target);
                     setCenterTab("changes");
