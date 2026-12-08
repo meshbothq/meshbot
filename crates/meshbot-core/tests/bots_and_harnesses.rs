@@ -42,6 +42,28 @@ async fn bots_seeding_guardrails_memory_cap_hermes_isolation_and_failover() {
     assert!(!v.list_bots().unwrap().iter().any(|b| b.id == "zai"));
     assert!(v.providers().unwrap().iter().any(|p| p["id"] == "zai"));
 
+    // Bots can ONLY reference Providers (never other Bots or remote/inbox instances)
+    let bot_ref_err = v
+        .create_bot(&json!({
+            "name": "Bad Self Ref Bot",
+            "role": "coder",
+            "harness": "native",
+            "primaryProvider": "bot:other-bot",
+        }))
+        .unwrap_err()
+        .to_string();
+    assert!(bot_ref_err.contains("Provider"), "{bot_ref_err}");
+    let remote_ref_err = v
+        .create_bot(&json!({
+            "name": "Bad Remote Ref Bot",
+            "role": "coder",
+            "harness": "native",
+            "primaryProvider": "grok:senior-developer-bot",
+        }))
+        .unwrap_err()
+        .to_string();
+    assert!(remote_ref_err.contains("Provider"), "{remote_ref_err}");
+
     // 2. Two bots sharing primary_provider="cursor" keep separate files, guardrails, and native thread links
     let dev_bot = v
         .create_bot(&json!({

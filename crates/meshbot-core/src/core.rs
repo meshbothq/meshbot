@@ -1772,6 +1772,11 @@ impl Core {
                 }
             }
         }
+        let baseline_tool_id = self.vault.last_tool_call_id_for(&to);
+        if let Err(e) = self.check_public_tunnel().await {
+            let _ = self.finish(ticket_id, "failed", &e.to_string(), None);
+            return;
+        }
         match webhook::post(&url, &key, &ctx).await {
             Ok(run) => {
                 self.vault.bump("bot_work");
@@ -1786,22 +1791,62 @@ impl Core {
                         "provider": "grok",
                         "kind": "status",
                         "delta": format!(
-                            "Webhook accepted{} · waiting for remote MCP activity & reply…",
+                            "Webhook accepted{} · awaiting MCP contact…",
                             run.as_deref().map(|r| format!(" (run {r})")).unwrap_or_default()
                         ),
                     }),
                 );
-                // The webhook only starts a run, so give the routine time to call mesh_reply.
-                let (core, tid) = (self.clone(), ticket_id.to_string());
+                // Smart watchdog: poll every 15s, fail early at 120s if remote bot made 0 MCP calls or tunnel died.
+                let (core, tid, agent_id) = (self.clone(), ticket_id.to_string(), to.clone());
+                let sess_id = t["sessionId"].as_str().unwrap_or("").to_string();
                 let secs = config::webhook_timeout_secs();
+                let stall_secs = secs.min(120);
                 let name = self.vault.agent_name(&to);
                 tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(secs)).await;
-                    let msg = format!(
-                        "{name} accepted the webhook{} but has not called mesh_reply within {secs}s. A late answer will still be delivered here. If none arrives, check that the routine's instructions tell it to call mesh_reply and that MeshBot is connected in Grok Bot.",
-                        run.map(|r| format!(" (run {r})")).unwrap_or_default()
-                    );
-                    let _ = core.finish(&tid, "expired", &msg, None);
+                    let started = tokio::time::Instant::now();
+                    let run_tag = run.map(|r| format!(" (run {r})")).unwrap_or_default();
+                    let mut warned_slow = false;
+                    loop {
+                        tokio::time::sleep(Duration::from_secs(15.min(secs.max(1)))).await;
+                        let Ok(Some(cur)) = core.vault.ticket(&tid) else { break };
+                        if !matches!(cur["status"].as_str(), Some("pending") | Some("running")) {
+                            break;
+                        }
+                        let elapsed = started.elapsed().as_secs();
+                        let saw_mcp = core.vault.last_tool_call_id_for(&agent_id) > baseline_tool_id;
+                        if !saw_mcp && elapsed >= 45 && !warned_slow && elapsed < stall_secs {
+                            warned_slow = true;
+                            core.emit(
+                                "ticket_stream",
+                                json!({
+                                    "ticketId": tid,
+                                    "sessionId": sess_id,
+                                    "agent": agent_id,
+                                    "provider": "grok",
+                                    "kind": "status",
+                                    "delta": format!("No MCP contact yet ({elapsed}s) — checking tunnel…"),
+                                }),
+                            );
+                            if let Err(e) = core.check_public_tunnel().await {
+                                let _ = core.finish(&tid, "failed", &format!("{e}"), None);
+                                break;
+                            }
+                        }
+                        if !saw_mcp && elapsed >= stall_secs {
+                            let msg = format!(
+                                "{name} accepted the webhook{run_tag} but made 0 MeshBot MCP calls (and has not called mesh_reply) within {stall_secs}s. Check its Grok Routine MCP URL/token, tunnel health, or routine instructions."
+                            );
+                            let _ = core.finish(&tid, "expired", &msg, None);
+                            break;
+                        }
+                        if elapsed >= secs {
+                            let msg = format!(
+                                "{name} accepted the webhook{run_tag} but has not called mesh_reply within {secs}s. A late answer will still be delivered here."
+                            );
+                            let _ = core.finish(&tid, "expired", &msg, None);
+                            break;
+                        }
+                    }
                 });
             }
             Err(e) => {
@@ -2443,6 +2488,34 @@ impl Core {
         Ok(())
     }
 
+    /// Verify the configured public Cloudflare tunnel responds (not HTTP 530 / offline) before
+    /// dispatching a remote webhook bot that relies on calling MeshBot MCP back over HTTPS.
+    pub async fn check_public_tunnel(&self) -> Result<()> {
+        if crate::config::env("SKIP_PREFLIGHT_PING").as_deref() == Some("1") {
+            return Ok(());
+        }
+        let prov = self.vault.setting("tunnel.provider").ok().flatten().unwrap_or_default();
+        let host = self.vault.setting("tunnel.cf_hostname").ok().flatten().unwrap_or_default();
+        let host = host.trim();
+        if prov != "cloudflared" || host.is_empty() {
+            return Ok(());
+        }
+        let url = format!("https://{host}/healthz");
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(4))
+            .build()?;
+        match client.get(&url).send().await {
+            Ok(resp) if resp.status().is_success() => Ok(()),
+            Ok(resp) => bail!(
+                "Public tunnel https://{host} returned HTTP {} (cloudflared offline) — start Public Access in Settings → Public Access (or run `meshbot tunnel start`) and retry.",
+                resp.status().as_u16()
+            ),
+            Err(e) => bail!(
+                "Public tunnel https://{host} is unreachable ({e}) — check Public Access in Settings and retry."
+            ),
+        }
+    }
+
     /// Pre-flight health check before creating a ticket/wake. Rejects offline, broken, or
     /// unauthenticated providers up front instead of creating doomed tickets.
     pub async fn preflight_ping(self: &Arc<Self>, to: &str, profile_confirmed: bool, session_hint: Option<&str>) -> Result<()> {
@@ -2459,9 +2532,17 @@ impl Core {
             }
         };
         let bot = self.vault.resolve_bot(&resolved).ok().flatten();
-        let primary_id = bot.as_ref().map(|b| b.primary_provider.as_str()).unwrap_or(&resolved);
+        let is_remote = bot.as_ref().is_some_and(|b| b.harness == "remote") || resolved.contains(':');
+        let primary_id = if is_remote {
+            resolved.as_str()
+        } else {
+            bot.as_ref().map(|b| b.primary_provider.as_str()).unwrap_or(&resolved)
+        };
         let h = crate::providers::ping_health(&self.vault, primary_id, false).await?;
         self.emit("health", serde_json::to_value(&h)?);
+        if is_remote && h.status != "inbox_only" {
+            self.check_public_tunnel().await?;
+        }
         if h.reachable {
             return Ok(());
         }

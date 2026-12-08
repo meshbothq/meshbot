@@ -83,7 +83,13 @@ export default function BotEditorModal({
 }) {
   const isNew = !initialBot;
   const catalog = ov.catalog?.length ? ov.catalog : getCatalog();
-  const providerList = ov.providers ?? [];
+  // Only actual executable Providers (CLI/API) — NEVER Bots or remote/inbox instances.
+  const providerList = (ov.providers ?? []).filter(
+    (p) =>
+      !p.id.includes(":") &&
+      !p.id.startsWith("bot:") &&
+      (p.wakeKind === "cli" || p.wakeKind === "api"),
+  );
 
   const [tab, setTab] = useState<"identity" | "soul" | "memory" | "skills" | "routines">("identity");
   const [skillsPolicy, setSkillsPolicy] = useState<Record<string, SkillPolicy>>(
@@ -131,9 +137,18 @@ export default function BotEditorModal({
   const [harness, setHarness] = useState<HarnessKind>(
     initialBot?.harness ?? "native",
   );
-  const [primaryProvider, setPrimaryProvider] = useState(
-    initialBot?.primaryProvider ?? providerList[0]?.id ?? "cursor",
-  );
+  const [primaryProvider, setPrimaryProvider] = useState(() => {
+    const raw = initialBot?.primaryProvider ?? "";
+    if (
+      raw &&
+      !raw.includes(":") &&
+      !raw.startsWith("bot:") &&
+      providerList.some((p) => p.id === raw)
+    ) {
+      return raw;
+    }
+    return providerList[0]?.id ?? "cursor";
+  });
   const [primaryModel, setPrimaryModel] = useState(
     initialBot?.primaryModel ?? "",
   );
@@ -261,17 +276,21 @@ export default function BotEditorModal({
     setErr(null);
     setNotice(null);
     try {
+      const effectivePrimary =
+        harness === "remote" && initialBot
+          ? initialBot.id
+          : primaryProvider;
       const payload = {
         name: name.trim(),
-        avatar: primaryProvider,
+        avatar: harness === "remote" && initialBot ? (initialBot.avatar ?? initialBot.id) : effectivePrimary,
         role,
         harness,
-        primaryProvider,
-        primaryModel: primaryModel.trim() || null,
-        primaryEffort: primaryEffort.trim() || null,
-        fallbacks: fallbacks.filter((f) => f.providerId),
-        auxiliaryProvider: auxProvider.trim() || null,
-        auxiliaryModel: auxModel.trim() || null,
+        primaryProvider: effectivePrimary,
+        primaryModel: harness === "remote" ? null : primaryModel.trim() || null,
+        primaryEffort: harness === "remote" ? null : primaryEffort.trim() || null,
+        fallbacks: harness === "remote" ? [] : fallbacks.filter((f) => f.providerId),
+        auxiliaryProvider: harness === "remote" ? null : auxProvider.trim() || null,
+        auxiliaryModel: harness === "remote" ? null : auxModel.trim() || null,
         canEdit,
         enabled,
         allowedPaths: splitLines(allowedPathsText),
@@ -402,7 +421,7 @@ export default function BotEditorModal({
       <div data-testid="bot-editor-modal" className="space-y-4 text-xs">
         {/* Header summary */}
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2.5">
-          <Avatar id={primaryProvider} size={32} />
+          <Avatar id={harness === "remote" && initialBot ? initialBot.id : primaryProvider} size={32} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-semibold text-white">
@@ -429,9 +448,10 @@ export default function BotEditorModal({
               )}
             </div>
             <div className="truncate font-mono text-[10.5px] text-zinc-500">
-              {initialBot ? `@${initialBot.id}` : "id assigned on save"} · primary{" "}
-              {catalog.find((c) => c.id === primaryProvider)?.name ?? primaryProvider}
-              {fallbacks.length > 0 ? ` · ${fallbacks.length} fallback(s)` : ""}
+              {initialBot ? `@${initialBot.id}` : "id assigned on save"} ·{" "}
+              {harness === "remote"
+                ? "remote webhook / inbox"
+                : `primary ${catalog.find((c) => c.id === primaryProvider)?.name ?? primaryProvider}${fallbacks.length > 0 ? ` · ${fallbacks.length} fallback(s)` : ""}`}
             </div>
           </div>
           <div className="flex flex-wrap rounded-md border border-white/10 bg-black/40 p-0.5 text-[11px]">
@@ -540,6 +560,20 @@ export default function BotEditorModal({
               </div>
             </div>
 
+            {harness === "remote" ? (
+              <div className="rounded-lg border border-sky-500/20 bg-sky-950/20 p-3 text-[11px] text-zinc-300">
+                <div className="font-semibold text-sky-200">
+                  Remote Webhook / Inbox Execution
+                </div>
+                <p className="mt-1 leading-relaxed text-zinc-400">
+                  This Bot executes remotely via its configured webhook / MCP
+                  connection (not through a local CLI or API provider). Manage
+                  its webhook URL, token, and routine instructions in{" "}
+                  <strong>Connect → {initialBot?.name ?? "Bot"}</strong>.
+                </p>
+              </div>
+            ) : (
+            <>
             {/* Primary Provider + Model + Thinking */}
             <div className="rounded-lg border border-white/10 bg-black/25 p-3">
               <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
@@ -808,6 +842,8 @@ export default function BotEditorModal({
                 />
               </div>
             </div>
+            </>
+            )}
           </div>
         )}
 

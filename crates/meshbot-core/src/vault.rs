@@ -912,6 +912,7 @@ impl Vault {
         } else {
             "native"
         };
+        validate_bot_provider_ref(primary_provider, harness, "primaryProvider")?;
         let can_edit = payload["canEdit"]
             .as_bool()
             .unwrap_or_else(|| crate::bots::role_default_can_edit(role));
@@ -930,7 +931,15 @@ impl Vault {
         let primary_model = payload["primaryModel"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
         let primary_effort = payload["primaryEffort"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
         let fallbacks: Vec<crate::bots::BotModelSlot> = serde_json::from_value(payload["fallbacks"].clone()).unwrap_or_default();
+        for fb in &fallbacks {
+            if !fb.provider_id.trim().is_empty() {
+                validate_bot_provider_ref(&fb.provider_id, "native", "fallback provider")?;
+            }
+        }
         let auxiliary_provider = payload["auxiliaryProvider"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        if let Some(aux) = &auxiliary_provider {
+            validate_bot_provider_ref(aux, "native", "auxiliaryProvider")?;
+        }
         let auxiliary_model = payload["auxiliaryModel"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
         let allowed_paths: Vec<String> = serde_json::from_value(payload["allowedPaths"].clone()).unwrap_or_default();
         let denied_commands: Vec<String> = serde_json::from_value(payload["deniedCommands"].clone()).unwrap_or_default();
@@ -1001,7 +1010,12 @@ impl Vault {
         };
         let role = patch["role"].as_str().map(str::trim).filter(|s| matches!(*s, "coder" | "reviewer" | "researcher" | "architect" | "custom")).unwrap_or(&cur.role).to_string();
         let harness = patch["harness"].as_str().map(str::trim).filter(|s| matches!(*s, "native" | "hermes" | "remote")).unwrap_or(&cur.harness).to_string();
-        let primary_provider = patch["primaryProvider"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&cur.primary_provider).to_string();
+        let primary_provider = if harness == "remote" && cur.id.contains(':') {
+            cur.id.clone()
+        } else {
+            patch["primaryProvider"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&cur.primary_provider).to_string()
+        };
+        validate_bot_provider_ref(&primary_provider, &harness, "primaryProvider")?;
         let primary_model = if patch.get("primaryModel").is_some() {
             patch["primaryModel"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from)
         } else {
@@ -1017,11 +1031,19 @@ impl Vault {
         } else {
             cur.fallbacks.clone()
         };
+        for fb in &fallbacks {
+            if !fb.provider_id.trim().is_empty() {
+                validate_bot_provider_ref(&fb.provider_id, "native", "fallback provider")?;
+            }
+        }
         let auxiliary_provider = if patch.get("auxiliaryProvider").is_some() {
             patch["auxiliaryProvider"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from)
         } else {
             cur.auxiliary_provider.clone()
         };
+        if let Some(aux) = &auxiliary_provider {
+            validate_bot_provider_ref(aux, "native", "auxiliaryProvider")?;
+        }
         let auxiliary_model = if patch.get("auxiliaryModel").is_some() {
             patch["auxiliaryModel"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from)
         } else {
@@ -4051,6 +4073,18 @@ impl Vault {
         Ok(())
     }
 
+    pub fn last_tool_call_id_for(&self, agent: &str) -> i64 {
+        self.conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT COALESCE(MAX(id), 0) FROM am_tool_call WHERE agent = ?1",
+                params![agent],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+    }
+
     pub fn open_tickets_for(&self, agent: &str) -> Result<Vec<(String, String)>> {
         let c = self.conn.lock().unwrap();
         let mut st = c.prepare(
@@ -5037,6 +5071,17 @@ fn slugify_name(name: &str) -> String {
     let s: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
     if s.is_empty() { "room".into() } else { s.chars().take(40).collect() }
+}
+
+fn validate_bot_provider_ref(provider_id: &str, harness: &str, field: &str) -> Result<()> {
+    let p = provider_id.trim();
+    if p.starts_with("bot:") {
+        anyhow::bail!("{field} must reference a Provider, not another Bot ('{p}')");
+    }
+    if harness != "remote" && (p.contains(':') || matches!(p, "grok" | "claude-desktop")) {
+        anyhow::bail!("{field} must reference an executable CLI or API Provider, not remote/inbox bot '{p}'");
+    }
+    Ok(())
 }
 
 fn sanitize_bot_skills(

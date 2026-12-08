@@ -1795,6 +1795,13 @@ export default function App() {
                 if (st?.sessionId && sessionId && st.sessionId !== sessionId) {
                   return null;
                 }
+                const hasRealStream =
+                  Boolean(st?.thinking?.trim()) ||
+                  (st?.tools?.length ?? 0) > 0 ||
+                  Boolean(st?.text?.trim());
+                if (!hasRealStream) {
+                  return null;
+                }
                 const b = ov?.bots?.find((x) => x.id === t.to);
                 const stage: BotWorkStage =
                   b &&

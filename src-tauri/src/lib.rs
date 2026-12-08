@@ -1800,6 +1800,10 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 c_sweep.sweep_stale();
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    c_sweep.sweep_stale();
+                }
             });
 
             let update_slot: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));

@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Brain, ChevronDown, ChevronRight, Wrench } from "lucide-react";
 import { agentMeta, type TicketStreamState } from "../lib/api";
 import Markdown from "./Markdown";
 import { Avatar, BotWorkIndicator, TypingDots, type BotWorkStage } from "./ui";
+
+function formatElapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return m > 0 ? `${m}m ${rem.toString().padStart(2, "0")}s` : `${s}s`;
+}
 
 export default function StreamingMessageCard({
   stream,
@@ -47,6 +54,13 @@ function StreamingCardInner({
   onCancel?: () => void;
 }) {
   const [thinkingOpen, setThinkingOpen] = useState(true);
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const thinking = stream?.thinking ?? "";
   const tools = stream?.tools ?? [];
@@ -56,6 +70,7 @@ function StreamingCardInner({
   const hasTools = tools.length > 0;
   const hasText = text.trim().length > 0;
   const latestTool = tools[tools.length - 1];
+  const elapsedMs = now - startedAt;
 
   const resolvedAgent = stream?.agent || agent;
   const meta = agentMeta(resolvedAgent);
@@ -65,7 +80,7 @@ function StreamingCardInner({
       ? latestTool
       : hasThinking
         ? "Thinking"
-        : lastStatus || "Starting…";
+        : lastStatus || "Working";
 
   return (
     <div
@@ -75,7 +90,7 @@ function StreamingCardInner({
       <Avatar id={resolvedAgent} size={28} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-display font-semibold" style={{ color: meta.color }}>
+          <span className="font-display font-semibold text-zinc-100">
             {meta.name}
           </span>
           {fromAgent && (
@@ -88,8 +103,8 @@ function StreamingCardInner({
             <span className="max-w-[340px] truncate">{phaseLabel}</span>
             <TypingDots className="text-emerald-300" />
           </span>
-          <span className="font-mono text-[10px] text-zinc-600">
-            {ticketId}
+          <span className="font-mono text-[10px] text-zinc-500">
+            {formatElapsed(elapsedMs)} · {ticketId}
           </span>
           {onCancel && (
             <button

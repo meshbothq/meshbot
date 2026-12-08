@@ -211,7 +211,7 @@ pub fn wake_timeout_secs() -> u64 {
 
 /// Webhook-woken bots run a full agent turn (often with research), so they get longer.
 pub fn webhook_timeout_secs() -> u64 {
-    env("WAKE_TIMEOUT_SECS").and_then(|v| v.parse().ok()).unwrap_or(900)
+    env("WAKE_TIMEOUT_SECS").and_then(|v| v.parse().ok()).unwrap_or(300)
 }
 
 
