@@ -152,9 +152,16 @@ describe("AgentMux Bot Mode, Guardrails & Fallback Studio E2E", () => {
     await (await browser.$("[data-testid='skill-slug-input']")).setValue("wdio-skill");
     await (await browser.$("[data-testid='skill-desc-input']")).setValue("Verify WDIO skill flow");
     await (await browser.$("[data-testid='skill-body-input']")).setValue("Always run tests cleanly.");
-    await (await browser.$("[data-testid='save-skill-btn']")).click();
-    await (await browser.$("[data-testid='skill-row-wdio-skill']")).waitForDisplayed({ timeout: 5000 });
-    await (await browser.$("[data-testid='modal-close-btn']")).click();
+    const saveSkillBtn = await browser.$("[data-testid='save-skill-btn']");
+    await saveSkillBtn.scrollIntoView();
+    await saveSkillBtn.click();
+    const skillRow = await browser.$("[data-testid='skill-row-wdio-skill']");
+    await skillRow.waitForExist({ timeout: 10000 });
+    await skillRow.scrollIntoView();
+    await skillRow.waitForDisplayed({ timeout: 5000 });
+    const closeModalBtn = await browser.$("[data-testid='modal-close-btn']");
+    await closeModalBtn.scrollIntoView();
+    await closeModalBtn.click();
 
     // Open Cursor Reviewer BotEditorModal -> Skills tab -> set wdio-skill to Always & Save
     await browser.tauri.execute(() => {

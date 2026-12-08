@@ -423,6 +423,16 @@ pub async fn dispatch(
             let ticket_id = req_str(&args, &["ticketId", "ticket_id"])?;
             Ok(json!(core.cancel_ticket(&ticket_id).map_err(err)?))
         }
+        "retry_ticket" => {
+            let ticket_id = req_str(&args, &["ticketId", "ticket_id"])?;
+            let to = opt_str(&args, &["to"]);
+            let model = opt_str(&args, &["model"]);
+            let next_tid = core
+                .retry_ticket(&ticket_id, to.as_deref(), model.as_deref())
+                .await
+                .map_err(err)?;
+            Ok(json!(next_tid))
+        }
         "save_ui_state" => {
             let message_id = req_str(&args, &["messageId", "message_id"])?;
             let block_index = opt_i64(&args, &["blockIndex", "block_index"]).unwrap_or(0);

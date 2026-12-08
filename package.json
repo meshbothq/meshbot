@@ -15,6 +15,7 @@
     "test:e2e:inbox": "wdio run wdio.conf.ts --suite inbox",
     "test:e2e:openui": "MESHBOT_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite openui",
     "test:e2e:plans": "MESHBOT_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_ISOLATED=1 wdio run wdio.conf.ts --suite plans",
+    "test:e2e:lifecycle": "MESHBOT_E2E_ISOLATED=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_ISOLATED=1 bunx wdio run wdio.conf.ts --suite lifecycle",
     "test:e2e:showcase": "VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && wdio run wdio.conf.ts --suite showcase",
     "test:e2e:gemini": "MESHBOT_E2E_LIVE=1 VITE_WDIO=1 bun run build && bash scripts/build-sidecar.sh dev && cargo build -p meshbot-app --features tauri/custom-protocol && MESHBOT_E2E_LIVE=1 wdio run wdio.conf.ts --suite gemini"
   },

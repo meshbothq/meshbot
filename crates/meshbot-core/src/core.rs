@@ -2567,6 +2567,70 @@ impl Core {
         Ok(ok)
     }
 
+    /// Re-dispatch a failed, expired, or cancelled ticket with the same question/context (optionally
+    /// overriding target agent or model).
+    pub async fn retry_ticket(
+        self: &Arc<Self>,
+        ticket_id: &str,
+        override_to: Option<&str>,
+        override_model: Option<&str>,
+    ) -> Result<String> {
+        let t = self
+            .vault
+            .ticket(ticket_id)?
+            .ok_or_else(|| anyhow!("unknown ticket {ticket_id}"))?;
+        let status = t["status"].as_str().unwrap_or("");
+        if matches!(status, "pending" | "running") {
+            bail!("ticket {ticket_id} is still {status}; cancel it first before resending");
+        }
+        if status == "answered" {
+            bail!("ticket {ticket_id} was already answered");
+        }
+        let room_id = t["roomId"].as_str().unwrap_or("").to_string();
+        let session_id = t["sessionId"].as_str().unwrap_or("").to_string();
+        let orig_to = t["to"].as_str().unwrap_or("").to_string();
+        let target_to = override_to
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&orig_to)
+            .to_string();
+        let question = t["question"].as_str().unwrap_or("").to_string();
+        if question.trim().is_empty() {
+            bail!("ticket {ticket_id} has an empty question");
+        }
+        let then = t["then"].as_str().map(String::from);
+        let plan_mode = t["planMode"] == true;
+        let model = if let Some(m) = override_model.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(m.to_string())
+        } else if target_to == orig_to {
+            t["model"].as_str().map(String::from)
+        } else {
+            None
+        };
+        let ws = self
+            .vault
+            .room(&room_id)?
+            .and_then(|r| r["workspacePath"].as_str().map(String::from))
+            .unwrap_or_default();
+        let attachments = self.vault.request_attachment_ids(ticket_id);
+
+        self.preflight_ping(&target_to, true, Some(&session_id)).await?;
+        let opts = AskOpts {
+            attachments,
+            model,
+            profile_confirmed: true,
+            plan_mode,
+            ..Default::default()
+        };
+        let ctx = CallerCtx {
+            agent: "user".to_string(),
+            cwd: ws,
+            hop: 0,
+            parent: None,
+        };
+        self.start_ticket_with(&ctx, Some(&room_id), Some(&session_id), &target_to, &question, then, &opts)
+    }
+
     /// Wait up to `wait_s` for a ticket to leave pending/running; returns its final or current state.
     pub async fn wait_ticket(&self, ticket_id: &str, wait_s: u64) -> Result<Value> {
         let n = self.notifier(ticket_id);

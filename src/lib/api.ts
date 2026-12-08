@@ -535,6 +535,10 @@ export interface Message {
   text: string;
   codeBlock: string | null;
   ticketId: string | null;
+  ticketStatus?: "pending" | "running" | "answered" | "failed" | "expired" | "cancelled" | string | null;
+  ticketTo?: string | null;
+  ticketModel?: string | null;
+  ticketPlanMode?: boolean;
   model?: string | null;
   fallbackMeta?: FallbackMeta | null;
   createdAt: string;
@@ -1459,6 +1463,15 @@ export const api = {
     }),
   cancelTicket: (ticketId: string) =>
     call<boolean>("cancel_ticket", { ticketId }),
+  retryTicket: (
+    ticketId: string,
+    opts?: { to?: string | null; model?: string | null },
+  ) =>
+    callRpc<string>("retry_ticket", {
+      ticketId,
+      to: opts?.to ?? null,
+      model: opts?.model ?? null,
+    }),
   saveUiState: (
     messageId: string,
     blockIndex: number,
@@ -1615,8 +1628,21 @@ export const api = {
 export const onMuxEvent = async (
   cb: (e: MuxEvent) => void,
 ): Promise<() => void> => {
+  const wdioHandler = (ev: Event) => {
+    const ce = ev as CustomEvent<MuxEvent>;
+    if (ce.detail) cb(ce.detail);
+  };
+  if (import.meta.env.VITE_WDIO === "1" && typeof window !== "undefined") {
+    window.addEventListener("meshbot:wdio-event", wdioHandler);
+  }
   if (inTauri()) {
-    return listen<MuxEvent>("mux://event", (ev) => cb(ev.payload));
+    const unlisten = await listen<MuxEvent>("mux://event", (ev) => cb(ev.payload));
+    return () => {
+      if (import.meta.env.VITE_WDIO === "1" && typeof window !== "undefined") {
+        window.removeEventListener("meshbot:wdio-event", wdioHandler);
+      }
+      unlisten();
+    };
   }
   const es = new EventSource("/api/events", { withCredentials: true });
   const handler = (ev: MessageEvent) => {
@@ -1629,6 +1655,9 @@ export const onMuxEvent = async (
   };
   es.addEventListener("mux", handler as EventListener);
   return () => {
+    if (import.meta.env.VITE_WDIO === "1" && typeof window !== "undefined") {
+      window.removeEventListener("meshbot:wdio-event", wdioHandler);
+    }
     es.removeEventListener("mux", handler as EventListener);
     es.close();
   };

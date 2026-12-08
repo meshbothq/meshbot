@@ -12,6 +12,7 @@ import {
   KeyRound,
   FolderGit2,
   GitBranch,
+  Globe,
   Lock,
   Menu,
   MessageSquare,
@@ -19,6 +20,7 @@ import {
   Plus,
   Power,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Settings,
@@ -102,34 +104,54 @@ type Reply = { status: string; text: string };
 function MessageRow({
   m,
   sessionId,
+  bots,
   plans,
   linkedPlan,
   onPlanUpdated,
   onOpenPlans,
   onOpenFileChange,
+  onRetryTicket,
+  onRestartTunnel,
   onSubmitUiAction,
   onUiStateChanged,
 }: {
   m: Message;
   sessionId?: string | null;
+  bots?: BotConfig[];
   plans?: ThreadPlan[];
   linkedPlan?: ThreadPlan;
   onPlanUpdated?: () => void;
   onOpenPlans?: () => void;
   onOpenFileChange?: (target: { worktree?: string; path: string }) => void;
+  onRetryTicket?: (ticketId: string, overrideTo?: string) => Promise<void>;
+  onRestartTunnel?: () => Promise<void>;
   onSubmitUiAction?: SubmitUiActionFn;
   onUiStateChanged?: () => void;
 }) {
+  const [retrying, setRetrying] = useState(false);
+  const [altBot, setAltBot] = useState("");
+  const [restartingTunnel, setRestartingTunnel] = useState(false);
   const system = m.sender === "meshbot" || m.sender === "agentmux";
   // MeshBot's own lines are either a failed answer or a notice (rename, merge, guard).
   const failed =
-    system && /could not answer|has not answered|wake failed/.test(m.text);
+    system && /could not answer|has not answered|wake failed|expired|returned HTTP 530|0 MeshBot MCP calls/.test(m.text);
   const name =
     m.sender === "user" ? "You" : system ? m.sender : agentMeta(m.sender).name;
   const planDispatch = !system ? parsePlanDispatchMessage(m.text) : null;
   const liveDispatchPlan = planDispatch
     ? plans?.find((p) => p.id === planDispatch.planId)
     : undefined;
+  const ticketFailed =
+    Boolean(m.ticketId) &&
+    (m.ticketStatus === "failed" ||
+      m.ticketStatus === "expired" ||
+      m.ticketStatus === "cancelled");
+  const showResendOnAsk = m.type === "a2a_request" && ticketFailed;
+  const showResendOnErr = system && failed && ticketFailed;
+  const mentionsTunnel =
+    /public tunnel|530|cloudflared/i.test(m.text);
+  const activeBots = (bots ?? []).filter((b) => b.enabled !== false);
+  const originalTarget = m.ticketTo || m.recipient || "";
   return (
     <div className="flex gap-3 px-6 py-3">
       <Avatar id={m.sender} />
@@ -141,6 +163,15 @@ function MessageRow({
           )}
           <span className="text-zinc-600">{clock(m.createdAt)}</span>
           {m.type === "a2a_request" && <Badge>ask</Badge>}
+          {m.type === "a2a_request" && m.ticketStatus === "expired" && (
+            <Badge tone="amber">timed out</Badge>
+          )}
+          {m.type === "a2a_request" && m.ticketStatus === "failed" && (
+            <Badge tone="red">failed</Badge>
+          )}
+          {m.type === "a2a_request" && m.ticketStatus === "cancelled" && (
+            <Badge tone="zinc">cancelled</Badge>
+          )}
           {m.type === "a2a_reply" && <Badge tone="green">reply</Badge>}
           {m.model && (
             <Badge>
@@ -218,6 +249,79 @@ function MessageRow({
           <pre className="mt-2 select-text overflow-x-auto rounded-md border border-white/10 bg-black/40 p-3 font-mono text-[11px] text-zinc-300">
             {m.codeBlock}
           </pre>
+        )}
+        {(showResendOnAsk || showResendOnErr) && m.ticketId && onRetryTicket && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              data-testid={
+                showResendOnAsk
+                  ? `resend-ticket-${m.ticketId}`
+                  : `resend-error-${m.ticketId}`
+              }
+              disabled={retrying}
+              onClick={async () => {
+                setRetrying(true);
+                try {
+                  await onRetryTicket(
+                    m.ticketId!,
+                    altBot || undefined,
+                  );
+                } finally {
+                  setRetrying(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              <RotateCcw size={11} className={retrying ? "animate-spin" : ""} />
+              {retrying
+                ? "Resending…"
+                : altBot
+                  ? `Resend to ${agentMeta(altBot).name}`
+                  : originalTarget
+                    ? `Resend to ${agentMeta(originalTarget).name}`
+                    : "Resend"}
+            </button>
+            {activeBots.length > 1 && (
+              <select
+                data-testid={
+                  showResendOnAsk
+                    ? `resend-bot-select-${m.ticketId}`
+                    : `resend-error-bot-select-${m.ticketId}`
+                }
+                value={altBot}
+                onChange={(e) => setAltBot(e.target.value)}
+                className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-zinc-300 outline-none"
+                title="Optionally switch Bot before resending"
+              >
+                <option value="">Same Bot</option>
+                {activeBots.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Switch to {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {showResendOnErr && mentionsTunnel && onRestartTunnel && (
+              <button
+                type="button"
+                data-testid={`restart-tunnel-${m.ticketId}`}
+                disabled={restartingTunnel}
+                onClick={async () => {
+                  setRestartingTunnel(true);
+                  try {
+                    await onRestartTunnel();
+                  } finally {
+                    setRestartingTunnel(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/35 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+              >
+                <Globe size={11} className={restartingTunnel ? "animate-spin" : ""} />
+                {restartingTunnel ? "Restarting Tunnel…" : "Restart Tunnel"}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -567,8 +671,14 @@ export default function App() {
       if (e.kind === "ticket") {
         loadHealth(false);
         const d = e.data;
-        if (d?.status === "answered" || d?.status === "failed") {
+        if (
+          d?.status === "answered" ||
+          d?.status === "failed" ||
+          d?.status === "expired" ||
+          d?.status === "cancelled"
+        ) {
           loadUsage(false);
+          loadMessages();
         }
       }
       if (e.kind === "ui_state") {
@@ -1748,6 +1858,7 @@ export default function App() {
                   key={m.id}
                   m={m}
                   sessionId={sessionId}
+                  bots={ov?.bots}
                   plans={plans}
                   linkedPlan={plans.find(
                     (p) =>
@@ -1764,6 +1875,27 @@ export default function App() {
                     setFocusChangeFile(target);
                     setCenterTab("changes");
                     loadDiff();
+                  }}
+                  onRetryTicket={async (ticketId, overrideTo) => {
+                    setError(null);
+                    try {
+                      await api.retryTicket(ticketId, {
+                        to: overrideTo ?? null,
+                      });
+                      refresh();
+                      loadMessages();
+                    } catch (e) {
+                      setError(String(e));
+                    }
+                  }}
+                  onRestartTunnel={async () => {
+                    setError(null);
+                    try {
+                      const g = await api.gatewayStart();
+                      setGw(g);
+                    } catch (e) {
+                      setError(String(e));
+                    }
                   }}
                   onUiStateChanged={loadMessages}
                   onSubmitUiAction={async ({

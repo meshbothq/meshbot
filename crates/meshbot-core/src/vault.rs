@@ -2278,17 +2278,32 @@ impl Vault {
         let ui_by_msg = self.get_ui_states_for_session(session).unwrap_or_default();
         let c = self.conn.lock().unwrap();
         let mut st = c.prepare(
-            "SELECT id, sender, recipient, kind, text, code, ticket_id, model, fallback_meta, created_at FROM messages WHERE session_id = ?1 ORDER BY created_at, rowid",
+            "SELECT m.id, m.sender, m.recipient, m.kind, m.text, m.code, m.ticket_id, m.model, m.fallback_meta, m.created_at,
+                    t.status, t.recipient, t.model, COALESCE(t.plan_mode, 0)
+             FROM messages m
+             LEFT JOIN tickets t ON t.id = m.ticket_id
+             WHERE m.session_id = ?1
+             ORDER BY m.created_at, m.rowid",
         )?;
         let rows = st.query_map(params![session], |r| {
             let id: String = r.get(0)?;
             let ui_states = ui_by_msg.get(&id).cloned();
             let fm_raw: Option<String> = r.get(8)?;
+            let t_status: Option<String> = r.get(10)?;
+            let t_to: Option<String> = r.get(11)?;
+            let t_model: Option<String> = r.get(12)?;
+            let t_plan: i64 = r.get(13)?;
             let mut obj = json!({"id": id, "sender": r.get::<_, String>(1)?,
                       "recipient": r.get::<_, Option<String>>(2)?, "type": r.get::<_, String>(3)?,
                       "text": r.get::<_, String>(4)?, "codeBlock": r.get::<_, Option<String>>(5)?,
                       "ticketId": r.get::<_, Option<String>>(6)?, "model": r.get::<_, Option<String>>(7)?,
                       "createdAt": r.get::<_, String>(9)?});
+            if let Some(st_str) = t_status {
+                obj["ticketStatus"] = json!(st_str);
+                obj["ticketTo"] = json!(t_to);
+                obj["ticketModel"] = json!(t_model);
+                obj["ticketPlanMode"] = json!(t_plan != 0);
+            }
             if let Some(fm) = fm_raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
                 obj["fallbackMeta"] = fm;
             }
@@ -2298,6 +2313,23 @@ impl Vault {
             Ok(obj)
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Attachment ids linked to the `a2a_request` message for `ticket_id` (used when retrying).
+    pub fn request_attachment_ids(&self, ticket_id: &str) -> Vec<String> {
+        let c = self.conn.lock().unwrap();
+        let Ok(mut st) = c.prepare(
+            "SELECT a.id FROM attachments a
+             JOIN messages m ON a.message_id = m.id
+             WHERE m.ticket_id = ?1 AND m.kind = 'a2a_request'
+             ORDER BY a.created_at",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = st.query_map(params![ticket_id], |r| r.get::<_, String>(0)) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
     }
 
     pub fn save_ui_state(
