@@ -66,7 +66,7 @@ async fn full_lifecycle_ask_timeout_resend_stream_plan_claude_execute_commit_pus
 
     // Initialize git repo + bare origin remote for Commit & Push verification
     let bare = root.join("origin.git");
-    git_in(&root, &["init", "--bare", bare.to_str().unwrap()]);
+    git_in(&root, &["init", "--bare", "-b", "main", bare.to_str().unwrap()]);
     git_in(&ws, &["init", "-b", "main"]);
     git_in(&ws, &["config", "user.email", "e2e@meshbot.dev"]);
     git_in(&ws, &["config", "user.name", "MeshBot E2E"]);
