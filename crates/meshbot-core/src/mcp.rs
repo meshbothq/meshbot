@@ -521,6 +521,17 @@ pub fn tools() -> Vec<Value> {
             }),
             &["args", "output_path"],
         ),
+        tool(
+            "mesh_progress",
+            "Stream live progress, thinking notes, or partial answer text to MeshBot Chat while working on a ticket (before calling mesh_reply).",
+            json!({
+                "ticket": {"type": "string", "description": "Optional ticket id (auto-resolved from your active ticket if omitted)"},
+                "status": {"type": "string", "description": "Short 1-line status (e.g. 'Inspecting products table...')"},
+                "thought": {"type": "string", "description": "Optional thinking/reasoning update"},
+                "text": {"type": "string", "description": "Optional partial answer chunk"}
+            }),
+            &[],
+        ),
     ]
 }
 
@@ -669,6 +680,44 @@ pub async fn handle_scoped(core: &Arc<Core>, ctx: &CallerCtx, req: Value, allowe
                 t0.elapsed().as_millis() as i64,
                 &audit_summary,
             );
+            if audit_ok && !matches!(name.as_str(), "mesh_reply" | "mesh_progress") {
+                let active_tid = ctx
+                    .parent
+                    .clone()
+                    .or_else(|| args.get("ticket").and_then(|v| v.as_str()).map(String::from))
+                    .or_else(|| {
+                        core.vault
+                            .open_tickets_for(&ctx.agent)
+                            .ok()
+                            .and_then(|mut list| list.pop().map(|(id, _)| id))
+                    });
+                if let Some(tid) = active_tid {
+                    let sess = core
+                        .vault
+                        .ticket(&tid)
+                        .ok()
+                        .flatten()
+                        .and_then(|t| t["sessionId"].as_str().map(String::from))
+                        .unwrap_or_default();
+                    let label = if audit_summary.is_empty() {
+                        format!("MCP {name}")
+                    } else {
+                        format!("MCP {name} · {}", crate::memory::clip(&audit_summary, 72))
+                    };
+                    core.emit(
+                        "ticket_stream",
+                        json!({
+                            "ticketId": tid,
+                            "sessionId": sess,
+                            "agent": ctx.agent,
+                            "provider": crate::providers::family_of(&ctx.agent),
+                            "kind": "tool",
+                            "tool": name,
+                            "delta": label,
+                        }),
+                    );
+                }
+            }
             reply(out)
         }
         m if m.starts_with("notifications/") => None,
@@ -1697,6 +1746,34 @@ async fn call_tool(core: &Arc<Core>, ctx: &CallerCtx, name: &str, a: &Value) -> 
             }
             core.vault.set_setting(key, val)?;
             Ok(json!({"updated": true, "key": key, "value": val}))
+        }
+        "mesh_progress" => {
+            let tid = arg_str(a, "ticket")
+                .map(String::from)
+                .or_else(|| ctx.parent.clone())
+                .or_else(|| {
+                    core.vault
+                        .open_tickets_for(&ctx.agent)
+                        .ok()
+                        .and_then(|mut list| list.pop().map(|(id, _)| id))
+                })
+                .ok_or_else(|| anyhow::anyhow!("no active ticket found for @{}", ctx.agent))?;
+            let sess = core
+                .vault
+                .ticket(&tid)?
+                .and_then(|t| t["sessionId"].as_str().map(String::from))
+                .unwrap_or_default();
+            let prov = crate::providers::family_of(&ctx.agent);
+            if let Some(st) = arg_str(a, "status").map(str::trim).filter(|s| !s.is_empty()) {
+                core.emit("ticket_stream", json!({"ticketId": tid, "sessionId": sess, "agent": ctx.agent, "provider": prov, "kind": "status", "delta": st}));
+            }
+            if let Some(th) = arg_str(a, "thought").filter(|s| !s.trim().is_empty()) {
+                core.emit("ticket_stream", json!({"ticketId": tid, "sessionId": sess, "agent": ctx.agent, "provider": prov, "kind": "thinking", "delta": format!("{th}\n")}));
+            }
+            if let Some(tx) = arg_str(a, "text").filter(|s| !s.is_empty()) {
+                core.emit("ticket_stream", json!({"ticketId": tid, "sessionId": sess, "agent": ctx.agent, "provider": prov, "kind": "text", "delta": tx}));
+            }
+            Ok(json!({"ok": true, "ticket": tid}))
         }
         _ => bail!("unknown tool '{name}'"),
     }

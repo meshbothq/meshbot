@@ -71,6 +71,8 @@ pub const REMOTE_TOOLS: &[&str] = &[
     "mesh_list_plans",
     "mesh_get_plan",
     "mesh_create_plan",
+    "mesh_update_plan",
+    "mesh_progress",
 ];
 /// Added for a bot that has been switched on to start conversations.
 pub const ASK_TOOLS: &[&str] = &["mesh_ask_peer", "mesh_get_reply", "mesh_approve", "mesh_dispatch_job"];

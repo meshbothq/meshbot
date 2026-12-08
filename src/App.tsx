@@ -1792,7 +1792,7 @@ export default function App() {
               ))}
               {myRunning.map(([id, t]) => {
                 const st = streams[id];
-                if (!st || (st.sessionId && sessionId && st.sessionId !== sessionId)) {
+                if (st?.sessionId && sessionId && st.sessionId !== sessionId) {
                   return null;
                 }
                 const b = ov?.bots?.find((x) => x.id === t.to);

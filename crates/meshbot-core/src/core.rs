@@ -1258,6 +1258,11 @@ impl Core {
                     &to,
                     exec_provider,
                 );
+                sink.push_delta(
+                    crate::stream::StreamKind::Status,
+                    &format!("Starting {} ({})", exec_provider, spec.model),
+                    None,
+                );
                 let res = crate::api_runner::run_api_ticket_for_bot_stream(
                     &self,
                     &spec,
@@ -1323,6 +1328,15 @@ impl Core {
                     t["sessionId"].as_str().unwrap_or(""),
                     &to,
                     exec_provider,
+                );
+                sink.push_delta(
+                    crate::stream::StreamKind::Status,
+                    &format!(
+                        "Starting {}{}",
+                        exec_provider,
+                        cand.model.as_deref().map(|m| format!(" ({m})")).unwrap_or_default()
+                    ),
+                    None,
                 );
                 let res = wakers::run_wake_with_model_stream(
                     exec_provider,
@@ -1589,6 +1603,11 @@ impl Core {
             to,
             provider_id,
         );
+        sink.push_delta(
+            crate::stream::StreamKind::Status,
+            &format!("Resuming {provider_id} session…"),
+            None,
+        );
         let outcome = wakers::run_spec_stream(
             provider_id,
             spec,
@@ -1758,6 +1777,20 @@ impl Core {
                 self.vault.bump("bot_work");
                 let _ = self.vault.set_ticket_status(ticket_id, "running");
                 self.emit("ticket", json!({"id": ticket_id, "status": "running", "from": from, "to": to, "room": room_id, "run": run}));
+                self.emit(
+                    "ticket_stream",
+                    json!({
+                        "ticketId": ticket_id,
+                        "sessionId": t["sessionId"].as_str().unwrap_or(""),
+                        "agent": to,
+                        "provider": "grok",
+                        "kind": "status",
+                        "delta": format!(
+                            "Webhook accepted{} · waiting for remote MCP activity & reply…",
+                            run.as_deref().map(|r| format!(" (run {r})")).unwrap_or_default()
+                        ),
+                    }),
+                );
                 // The webhook only starts a run, so give the routine time to call mesh_reply.
                 let (core, tid) = (self.clone(), ticket_id.to_string());
                 let secs = config::webhook_timeout_secs();

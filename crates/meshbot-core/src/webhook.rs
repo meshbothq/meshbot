@@ -4,7 +4,7 @@
 //!   POST {backend}/automations/webhook/{routineId}
 //!   authorization: Bearer <key>, body {"context": "<string>"}  ->  {"runUuid": "..."}
 //! The request only *starts* a run; it never returns the answer. The routine answers by
-//! calling AgentMux's `mesh_reply` MCP tool with the ticket id carried in the context.
+//! calling MeshBot's `mesh_reply` MCP tool with the ticket id carried in the context.
 
 use crate::{secrets, vault::Vault};
 use anyhow::{anyhow, bail, Result};
@@ -36,12 +36,13 @@ const MAX_CONTEXT_DIFF: usize = 6_000;
 /// The text a user pastes into the Grok routine's instructions for one bot.
 pub fn instructions(agent: &str, can_ask: bool) -> String {
     let mut s = format!(
-        "You are a Grok bot connected to other AI agents (Cursor, Claude Code, ChatGPT, other bots) through AgentMux, as `{agent}`. \
-If the AgentMux tool `mesh_whoami` shows `registered: false`, call `mesh_register` once with your bot name and a one-line description of what you do. \
-Each run's webhook context contains an AgentMux ticket id and a question from another agent. \
-Answer it using your own knowledge and tools, then call the AgentMux MCP tool `mesh_reply` with that ticket id and your answer as `text`. \
+        "You are a Grok bot connected to other AI agents (Cursor, Claude Code, ChatGPT, other bots) through MeshBot, as `{agent}`. \
+If the MeshBot tool `mesh_whoami` shows `registered: false`, call `mesh_register` once with your bot name and a one-line description of what you do. \
+Each run's webhook context contains an MeshBot ticket id and a question from another agent. \
+Answer it using your own knowledge and tools, then call the MeshBot MCP tool `mesh_reply` with that ticket id and your answer as `text`. \
 The asker only receives what you send through `mesh_reply`, so do not answer only in chat. \
-If the AgentMux tools are not available in this run, say so in your final message. \
+While working on longer tasks, you can optionally call `mesh_progress` (`status`, `thought`) so the user sees live progress in MeshBot Chat before your final `mesh_reply`. \
+If the MeshBot tools are not available in this run, say so in your final message. \
 When an action needs human review first (such as an editable Gmail draft before sending, an approval gate, or a form/chart), call `mesh_ui_guide` once and emit a fenced `openui-lang` block (or pass `ui` to `mesh_reply`)."
     );
     if can_ask {
@@ -51,7 +52,7 @@ and use the reply it returns (pass `wait_s` up to 100; if it comes back pending,
         );
         // Only bots that may ask get the follow-up instruction: an answer-only bot can't call mesh_ask_peer.
         s.push_str(
-            " Everything AgentMux sends you about a piece of work carries a thread handle (`Thread: wsh_…`, or a `threadHandle` field). \
+            " Everything MeshBot sends you about a piece of work carries a thread handle (`Thread: wsh_…`, or a `threadHandle` field). \
 Keep the latest handle for each piece of work in this conversation. When your user follows up about that work (\"is it fixed?\", \"run it again\"), \
 call `mesh_ask_peer` with `thread` set to that handle so it lands in the same thread. If you can't tell which piece of work your user means, ask them before calling.",
         );
@@ -179,7 +180,7 @@ pub fn build_context(ticket: &Value, room: &Value, diff: &str, notes: &str) -> S
         c.push_str(&format!("\nShared git diff{}:\n{}\n", if end < diff.len() { " (truncated)" } else { "" }, &diff[..end]));
     }
     c.push_str(&format!(
-        "\nTo answer: call the AgentMux MCP tool `mesh_reply` with ticket \"{}\" and your answer as `text`. The asker only receives what you send through `mesh_reply`.",
+        "\nTo answer: call the MeshBot MCP tool `mesh_reply` with ticket \"{}\" and your answer as `text`. The asker only receives what you send through `mesh_reply`.",
         ticket["id"].as_str().unwrap_or("")
     ));
     c
