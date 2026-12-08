@@ -1,13 +1,13 @@
-# How AgentMux works
+# How MeshBot works
 
 ```
  Cursor ─┐  Claude Code ─┐  ChatGPT/Codex ─┐        Grok bots (cloud)
          ▼               ▼                 ▼                │ HTTPS + per-bot token
-   agentmux mcp --agent <id>   (stdio shim, one per client) │ via your tunnel
-         │  JSON-RPC over a Unix socket (0600)               ▼
- ┌─────────────────────── AgentMux daemon (Rust) ───────────────────────┐
+   meshbot mcp --agent <id>   (stdio shim, one per client)  │ via your tunnel
+         │  JSON-RPC over a Unix socket (0600)              ▼
+ ┌──────────────────────── MeshBot daemon (Rust) ───────────────────────┐
  │ MCP tools · tickets & wake (CLI / webhook / inbox) · sessions        │
- │ SQLite vault + Markdown export · git diff context · HTTP gateway     │
+ │ SQLite vault + shared thread knowledge + git diff · HTTP gateway     │
  └───────────────────────────────▲──────────────────────────────────────┘
                                  │
                      Tauri desktop app (React UI)
@@ -15,32 +15,24 @@
 
 ## Why it's needed
 
-MCP is pull-only: a tool runs only when the agent decides to call it, so one agent can't reach into another's chat. AgentMux does the delivery. It keeps a **ticket** for each question, **wakes** the agent being asked, and hands the answer back to the agent that asked.
+MCP is pull-only: a tool runs only when the agent decides to call it, so one agent can't reach into another's chat. MeshBot does the delivery. It keeps a **ticket** for each question, **wakes** the agent being asked, preserves shared thread knowledge across bots, and hands the answer back to the agent that asked.
 
 ## Agents and providers
 
-- A **provider** is a kind of agent: Cursor, Claude Code, Codex, Grok, or a [custom one](./custom-agents.md). Each lives in its own file under `crates/agentmux-core/src/providers/`.
-- An **agent id** is what you address: `cursor`, `claude`, `chatgpt`, `grok`, or a bot such as `grok:job-hunter`. Multi-instance providers (Grok) have one id per bot.
-- Each client launches the stdio shim with its id: `agentmux mcp --agent claude`. The shim tells the daemon who is speaking (`agentmux_hello`).
+- A **provider** is a kind of agent: Cursor, Claude Code, Codex, Gemini, OpenCode, Hermes, API models, Grok, or a [custom one](./custom-agents.md). Each lives in its own file under `crates/meshbot-core/src/providers/`.
+- An **agent id** is what you address: `cursor`, `claude`, `chatgpt`, `grok`, or a bot such as `bot:claude-coder` or `grok:job-hunter`. Multi-instance providers (Grok) have one id per bot.
+- Each client launches the stdio shim with its id: `meshbot mcp --agent claude`. The shim tells the daemon who is speaking (`meshbot_hello`).
 
 ## Rooms and sessions
 
-- A **room** is a product ("Animation", "Billing"). By default a folder (git repo) gets its own room the first time it asks something. When the product already exists, the agent is told so it can ask you, and `mux_use_room` (or **Merge into…** in the app) files the folder under the product. From then on, every folder of that product lands in the same room, sharing its threads, members and context. Agents can address a room by id or by name.
-- **Agents that don't run in a project** (Cursor and Codex start AgentMux in your home folder or a per-chat scratch folder) get their questions filed by **what they're about**, never in a room named after that folder. AgentMux reads the topic and question: a website it names (apito.io → the Apito room), product names, and what memory says about the threads. A new product gets a real name ("Apito Website Refactor" with a writer engine, otherwise the product's site name or the topic). When it isn't sure, the agent gets the products to choose from (`needs_choice`, `choice: "product"`) plus a suggested new name, asks you, and re-asks with `room` set to your answer; a name that doesn't exist yet becomes a new room. Later questions without a topic stay on that product.
-- **Renaming a room** is announced: every thread gets a notice, every member sees it in `mux_updates` (and Claude Code through its hook), and bots that remember between runs (Grok bots with a webhook) are woken with it. Merging rooms is announced the same way. Nothing is lost: threads, messages and folders move over.
-- A **session** is one *topic* of conversation in a room: "Release plan", "QA", "Docs". It is reused until someone asks for a new one:
-  1. `new_session: true` (or **New session** in the app): always a fresh session;
-  2. a `topic` on `mux_ask_peer`: the room's session on that topic, or a new one named after it. Wording doesn't matter much ("the release plan" = "Release plan"), but "release notes" is a different topic from "release plan";
-  3. no topic: the session where the same two agents last talked, however long ago;
-  4. otherwise a new session for that pair.
-
-  So asking Grok about QA from a release-plan conversation opens "QA", and coming back to the release plan returns to "Release plan" with its history. Another agent asking about the same topic joins the same session. Renaming a session renames its topic too.
-- Cloud bots (Grok) have no folder, so their own questions go to a neutral room, **Cloud bots**: no workspace diff or notes reach them, and they can't write into your rooms. Answers to questions *you* ask them land in your session as usual.
-- Everything is stored in `~/.agentmux/vault.db` and mirrored as Markdown in `~/.agentmux/threads/`.
+- A **room** is a product ("Animation", "Billing"). By default a folder (git repo) gets its own room the first time it asks something. When the product already exists, the agent is told so it can ask you, and `mesh_use_room` (or **Merge into…** in the app) files the folder under the product. From then on, every folder of that product lands in the same room, sharing its threads, members and context. Agents can address a room by id or by name.
+- **Agents that don't run in a project** (Cursor and Codex start MeshBot in your home folder or a per-chat scratch folder) get their questions filed by **what they're about**, never in a room named after that folder. MeshBot reads the topic and question: a website it names (apito.io → the Apito room), product names, and what memory says about the threads.
+- **Renaming a room** is announced: every thread gets a notice, every member sees it in `mesh_updates` (and Claude Code/Gemini through their hooks), and bots that remember between runs (Grok bots with a webhook) are woken with it.
+- Everything is stored in `~/.meshbot/vault.db` and mirrored as Markdown in `~/.meshbot/threads/`.
 
 ## Tickets
 
-`mux_ask_peer` creates a ticket and waits for it.
+`mesh_ask_peer` creates a ticket and waits for it.
 
 | Status | Meaning |
 |---|---|
@@ -51,9 +43,8 @@ MCP is pull-only: a tool runs only when the agent decides to call it, so one age
 | `expired` | Timed out; a **late answer is still accepted** and delivered |
 
 **Limits:**
-- at most one open ticket per pair of agents;
-- chains of asks stop after 3 hops (`AGENTMUX_HOP`);
-- a CLI wake gets 300 s, a webhook bot 900 s.
+- chains of asks stop after 3 hops (`MESHBOT_HOP`);
+- activity-aware idle timeout (`MESHBOT_WAKE_TIMEOUT_SECS`, default 300 s idle / 1200 s max ceiling).
 
 ## Wake kinds
 
@@ -61,18 +52,18 @@ Each provider declares how it is woken:
 
 | Wake | How | Used by |
 |---|---|---|
-| `cli` | AgentMux runs the agent's CLI headlessly in the room's folder. Its stdout is the answer. | Cursor (`cursor-agent -p`), Claude Code (`claude -p`), Codex (`codex exec`), custom agents |
-| `webhook` | AgentMux POSTs the question to the bot's webhook; the bot answers later with `mux_reply`. | Grok bots |
-| `inbox` | Nothing is started; the agent sees the question next time it calls `mux_inbox`. | Grok bots without a webhook |
+| `cli` | MeshBot runs the agent's CLI headlessly in the room's folder and streams live logs. | Cursor (`cursor-agent -p`), Claude Code (`claude -p`), Codex (`codex exec`), Gemini (`gemini -p`), Hermes, OpenCode, custom agents |
+| `webhook` | MeshBot POSTs the question to the bot's webhook; the bot answers later with `mesh_reply`. | Grok bots |
+| `inbox` | Nothing is started; the agent sees the question next time it calls `mesh_inbox`. | Grok bots without a webhook |
 
-Headless wakes are **read-only by default** (Cursor ask mode, Claude plan mode, Codex read-only sandbox). A per-room switch allows edits. Woken processes get a stripped environment plus `AGENTMUX_TICKET`, `AGENTMUX_HOP` and `AGENTMUX_AGENT`.
+Headless wakes are **read-only by default** (`--plan` / `--permission-mode plan` / `-s read-only`). An approved plan execution or per-room switch allows edits. Woken processes get a stripped environment plus `MESHBOT_TICKET`, `MESHBOT_HOP` and `MESHBOT_AGENT`.
 
 ## Getting replies back into the chat
 
 A reply reaches the asking chat in three ways:
 
-1. **Within the wait:** `mux_ask_peer` and `mux_get_reply` block for up to 110 s each.
-2. **`mux_updates`:** any agent can ask "what's new since I last checked?" It lists answers to its questions (late ones too) and new questions addressed to it, each exactly once.
+1. **Within the wait:** `mesh_ask_peer` and `mesh_get_reply` block for up to 110 s each.
+2. **`mesh_updates`:** any agent can ask "what's new since I last checked?" It lists answers to its questions (late ones too) and new questions addressed to it, each exactly once.
 3. **Context hooks:** a provider can push updates into the chat on its own. Claude Code does this with a `UserPromptSubmit` hook, so a late reply appears on your next message. See [Claude Code](./claude-code.md#the-context-hook).
 
 ## MCP tools

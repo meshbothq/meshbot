@@ -45,6 +45,7 @@ async fn ping_detects_auth_error_broken_binary_waiting_and_preflight_blocks_send
 
     unsafe {
         std::env::set_var("AGENTMUX_HOME", &home);
+        std::env::remove_var("MESHBOT_SKIP_PREFLIGHT_PING");
         std::env::remove_var("AGENTMUX_SKIP_PREFLIGHT_PING");
         std::env::set_var("AGENTMUX_CLAUDE_JSON", &claude_json);
         std::env::set_var("AGENTMUX_OPENCODE_CONFIG", &opencode_cfg);

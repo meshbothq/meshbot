@@ -10,6 +10,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// A fresh vault, core and a workspace folder outside any git repo.
 pub fn setup(name: &str) -> (Arc<Core>, PathBuf) {
+    // Tests default to skipping host-machine app/CLI preflight detection unless explicitly cleared (ping.rs).
+    if std::env::var_os("MESHBOT_SKIP_PREFLIGHT_PING").is_none()
+        && std::env::var_os("AGENTMUX_SKIP_PREFLIGHT_PING").is_none()
+    {
+        // SAFETY: integration tests run per-binary; ping.rs clears this before testing preflight_ping.
+        unsafe { std::env::set_var("MESHBOT_SKIP_PREFLIGHT_PING", "1") };
+    }
     let dir = std::env::temp_dir().join(format!("agentmux-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("ws")).unwrap();

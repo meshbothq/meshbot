@@ -4,23 +4,23 @@
 |---|---|
 | Id | `cursor` |
 | File | `providers/cursor.rs` |
-| MCP config | `~/.cursor/mcp.json` → `mcpServers.agentmux` (backup `mcp.json.agentmux.bak`) |
+| MCP config | `~/.cursor/mcp.json` → `mcpServers.meshbot` (backup `mcp.json.meshbot.bak`) |
 | Wake | `cursor-agent` (or `agent`) CLI |
 
 ## Connect
 
 ```sh
-agentmux connect cursor
+meshbot connect cursor
 ```
 
-AgentMux adds `{"command": "~/.agentmux/bin/agentmux", "args": ["mcp", "--agent", "cursor"]}` under `mcpServers.agentmux`, keeping everything else in the file. The first edit makes a `0600` backup, because the file may contain other servers' tokens. Restart Cursor afterwards.
+MeshBot adds `{"command": "~/.meshbot/bin/meshbot", "args": ["mcp", "--agent", "cursor"]}` under `mcpServers.meshbot`, keeping everything else in the file. The first edit makes a `0600` backup, because the file may contain other servers' tokens. Restart Cursor afterwards.
 
 ## Wake
 
-When another agent asks Cursor something, AgentMux runs:
+When another agent asks Cursor something, MeshBot runs:
 
 ```sh
-cursor-agent -p "<prompt>" --trust --workspace <room folder> --output-format text --mode ask
+cursor-agent -p "<prompt>" --trust --approve-mcps --workspace <room folder> --output-format stream-json --stream-partial-output --plan
 ```
 
-`--mode ask` keeps it read-only. If the room allows edits, `--mode ask` is dropped. The stdout is the answer. It needs the `cursor-agent` CLI (`curl https://cursor.com/install -fsS | bash`); without it the Cursor app can still ask others, but can't be woken.
+`--plan` keeps it read-only. If the room allows edits, `--force` is passed instead. Streaming JSON deltas update Chat live while the run executes. It needs the `cursor-agent` CLI (`curl https://cursor.com/install -fsS | bash`); without it the Cursor app can still ask others, but can't be woken.
